@@ -1,0 +1,118 @@
+/*  Wave Rider — one evaluation slot: read the fit at a position, shape it
+    Copyright (C) 2026 Hedde Bosman
+    SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+#include "EvalSlot.h"
+
+void EvalSlot::prepare (double sampleRate)
+{
+    samplesPerMs = sampleRate / 1000.0;
+
+    position.reset (sampleRate, positionSmoothingSeconds);
+    cycles.reset (sampleRate, positionSmoothingSeconds);
+    noteAmount.reset (sampleRate, positionSmoothingSeconds);
+    envDepth.reset (sampleRate, positionSmoothingSeconds);
+
+    for (auto& depth : lfoDepth)
+        depth.reset (sampleRate, positionSmoothingSeconds);
+
+    inject.reset (sampleRate, positionSmoothingSeconds);
+    injectEnvDepth.reset (sampleRate, positionSmoothingSeconds);
+
+    for (auto& depth : injectLfoDepth)
+        depth.reset (sampleRate, positionSmoothingSeconds);
+
+    linkAmount.reset (sampleRate, positionSmoothingSeconds);
+    level.reset (sampleRate, levelSmoothingSeconds);
+    onAmount.reset (sampleRate, switchFadeSeconds);
+    polarity.reset (sampleRate, switchFadeSeconds);
+    ceiling.reset (sampleRate, ceilingSmoothingSeconds);
+    logAmount.reset (sampleRate, switchFadeSeconds);
+}
+
+void EvalSlot::setTargets (const Targets& t) noexcept
+{
+    position.setTargetValue ((double) t.positionMs * samplesPerMs);
+    cycles.setTargetValue ((double) t.positionCycles);
+    noteAmount.setTargetValue (t.noteMode ? 1.0 : 0.0);
+    lfoDepth[0].setTargetValue ((double) t.lfo1DepthPercent / 100.0);
+    lfoDepth[1].setTargetValue ((double) t.lfo2DepthPercent / 100.0);
+    envDepth.setTargetValue ((double) t.envDepthPercent / 100.0);
+    inject.setTargetValue ((double) t.injectMs * samplesPerMs);
+    injectLfoDepth[0].setTargetValue ((double) t.injectLfo1DepthPercent / 100.0);
+    injectLfoDepth[1].setTargetValue ((double) t.injectLfo2DepthPercent / 100.0);
+    injectEnvDepth.setTargetValue ((double) t.injectEnvDepthPercent / 100.0);
+    linkAmount.setTargetValue (t.injectLink ? 1.0 : 0.0);
+    level.setTargetValue (t.gainDb <= silentDb ? 0.0f : juce::Decibels::decibelsToGain (t.gainDb));
+    onAmount.setTargetValue (t.on ? 1.0f : 0.0f);
+    polarity.setTargetValue (t.invert ? -1.0f : 1.0f);
+    ceiling.setTargetValue (ceilingGain (t.ceilingDb));
+    logAmount.setTargetValue (t.logCeiling ? 1.0 : 0.0);
+}
+
+void EvalSlot::snapToTargets() noexcept
+{
+    position.setCurrentAndTargetValue (position.getTargetValue());
+    cycles.setCurrentAndTargetValue (cycles.getTargetValue());
+    noteAmount.setCurrentAndTargetValue (noteAmount.getTargetValue());
+    envDepth.setCurrentAndTargetValue (envDepth.getTargetValue());
+
+    for (auto& depth : lfoDepth)
+        depth.setCurrentAndTargetValue (depth.getTargetValue());
+
+    inject.setCurrentAndTargetValue (inject.getTargetValue());
+    injectEnvDepth.setCurrentAndTargetValue (injectEnvDepth.getTargetValue());
+
+    for (auto& depth : injectLfoDepth)
+        depth.setCurrentAndTargetValue (depth.getTargetValue());
+
+    linkAmount.setCurrentAndTargetValue (linkAmount.getTargetValue());
+    level.setCurrentAndTargetValue (level.getTargetValue());
+    onAmount.setCurrentAndTargetValue (onAmount.getTargetValue());
+    polarity.setCurrentAndTargetValue (polarity.getTargetValue());
+    ceiling.setCurrentAndTargetValue (ceiling.getTargetValue());
+    logAmount.setCurrentAndTargetValue (logAmount.getTargetValue());
+}
+
+EvalSlot::Frame EvalSlot::advance (const ModSources::Values& mod) noexcept
+{
+    // The sum of source x depth, as a fraction of the mode's full range.
+    double modulation = envDepth.getNextValue() * (double) mod.env;
+
+    for (size_t n = 0; n < lfoDepth.size(); ++n)
+        modulation += lfoDepth[n].getNextValue() * (double) mod.lfo[n];
+
+    const double freeBase = position.getNextValue();
+    const double noteBase = cycles.getNextValue();
+    const double note = noteAmount.getNextValue();
+
+    // With all depths at zero the Free position is the base to the last bit.
+    const double freePosition = freeBase + modulation * (freeDepthMs * samplesPerMs);
+    const double notePosition = (noteBase + modulation * noteDepthCycles) * mod.periodSamples;
+
+    // A mode change glides from one position to the other.
+    Frame frame;
+    frame.positionSamples = note <= 0.0 ? freePosition
+                                        : (note >= 1.0 ? notePosition
+                                                       : freePosition + note * (notePosition - freePosition));
+
+    // Link glides between the slot's own offset and its position.
+    const double own = inject.getNextValue();
+    const double link = linkAmount.getNextValue();
+    const double linkedBase = link <= 0.0 ? own : own + link * (frame.positionSamples - own);
+
+    // The inject modulation, as a fraction of injectDepthMs, in both modes.
+    double injectModulation = injectEnvDepth.getNextValue() * (double) mod.env;
+
+    for (size_t n = 0; n < injectLfoDepth.size(); ++n)
+        injectModulation += injectLfoDepth[n].getNextValue() * (double) mod.lfo[n];
+
+    // With all inject depths at zero the offset is the base to the last bit.
+    frame.injectSamples = linkedBase + injectModulation * (injectDepthMs * samplesPerMs);
+
+    frame.gain = level.getNextValue() * onAmount.getNextValue() * polarity.getNextValue();
+    frame.ceiling = ceiling.getNextValue();
+    frame.logAmount = logAmount.getNextValue();
+    return frame;
+}

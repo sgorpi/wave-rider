@@ -1,0 +1,17 @@
+Wave Rider
+
+An audio effect that fits a polynomial to the incoming sound and plays it
+back from the past or the future.
+
+This installer can install:
+
+- Standalone app: /Applications
+- VST3: /Library/Audio/Plug-Ins/VST3
+- Audio Unit (AU): /Library/Audio/Plug-Ins/Components
+- CLAP: /Library/Audio/Plug-Ins/CLAP
+
+Choose "Customize" to leave out formats you do not need.
+
+Your own presets are kept in ~/Documents/Wave Rider/Presets.
+
+Documentation, source and issues: https://github.com/sgorpi/wave-rider

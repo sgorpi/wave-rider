@@ -1,0 +1,403 @@
+name: Wave Rider
+
+on:
+  workflow_dispatch:
+    inputs:
+      full_build:
+        type: boolean
+        description: 'Full build, as for a release (LTO, universal macOS). Off: the fast build of push and PR runs'
+        required: false
+        default: false
+  push:
+  pull_request:
+
+# A new push to a branch cancels the running build of that branch.
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUILD_TYPE: Release
+  BUILD_DIR: build
+  DISPLAY: :0 # Linux: pluginval and the editor tests need a display (Xvfb)
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+  SCCACHE_GHA_ENABLED: true
+  SCCACHE_CACHE_MULTIARCH: 1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build_and_test:
+    # Do not build a pull request twice when it comes from this repository.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    env:
+      # Every signing step is skipped without its secrets, so forks and
+      # unsigned builds stay green.
+      HAVE_MACOS_SIGNING_SECRETS: ${{ secrets.DEV_ID_APP_CERT != '' && secrets.DEV_ID_APP_PASSWORD != '' && secrets.DEV_ID_INSTALLER_CERT != '' && secrets.DEV_ID_INSTALLER_PASSWORD != '' && secrets.DEVELOPER_ID_APPLICATION != '' && secrets.DEVELOPER_ID_INSTALLER != '' && secrets.NOTARIZATION_USERNAME != '' && secrets.NOTARIZATION_PASSWORD != '' && secrets.TEAM_ID != '' }}
+      HAVE_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-24.04
+            pluginval-binary: ./pluginval
+            extra-flags: -G Ninja
+          - name: macOS
+            os: macos-15
+            pluginval-binary: pluginval.app/Contents/MacOS/pluginval
+            extra-flags: -G Ninja
+          - name: Windows
+            os: windows-2022
+            pluginval-binary: ./pluginval.exe
+            extra-flags: -G Ninja
+
+    steps:
+      # Full build = the release build: LTO (see WAVE_RIDER_LTO in CMakeLists.txt),
+      # universal macOS. It runs on tags, on pushes to main, and on a manual
+      # run with full_build. Every other run (branch pushes, PRs) is a fast
+      # build: no LTO, macOS arm64 only. Most of the build time is in the LTO
+      # links, and CI only runs the arm64 slice anyway.
+      - name: Choose fast or full build
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          FULL_INPUT: ${{ inputs.full_build }}
+        run: |
+          FULL=false
+          if [[ "$REF" == refs/tags/v* ]]; then
+            FULL=true; WHY="tag ${REF#refs/tags/}"
+          elif [[ "$EVENT" == push && "$REF" == refs/heads/main ]]; then
+            FULL=true; WHY="push to main"
+          elif [[ "$EVENT" == workflow_dispatch && "$FULL_INPUT" == true ]]; then
+            FULL=true; WHY="manual run with full_build"
+          else
+            WHY="$EVENT on ${REF#refs/heads/}"
+          fi
+          if [ "$FULL" = true ]; then
+            echo "WAVE_RIDER_LTO=THIN" >> "$GITHUB_ENV"
+            echo "ARTIFACT_SUFFIX=" >> "$GITHUB_ENV"
+            ARCHS="arm64;x86_64"
+          else
+            echo "WAVE_RIDER_LTO=OFF" >> "$GITHUB_ENV"
+            if [ "$RUNNER_OS" = macOS ]; then SUFFIX=-arm64-noLTO; else SUFFIX=-noLTO; fi
+            echo "ARTIFACT_SUFFIX=$SUFFIX" >> "$GITHUB_ENV"
+            ARCHS="arm64"
+          fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            # Quoted inside the value: the expression is pasted into the
+            # Configure command, where the ";" must not end it.
+            echo "OSX_ARCH_FLAG=-DCMAKE_OSX_ARCHITECTURES=\"$ARCHS\"" >> "$GITHUB_ENV"
+          fi
+          VARIANT=$([ "$FULL" = true ] && echo full || echo fast)
+          echo "Build: **$VARIANT** ($WHY)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up MSVC (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Ninja (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ninja
+
+      # JUCE_WEB_BROWSER=0 and JUCE_USE_CURL=0: no WebKit or curl needed.
+      - name: Install JUCE's Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev \
+            libglu1-mesa-dev mesa-common-dev xvfb ninja-build
+          sudo /usr/bin/Xvfb $DISPLAY &
+
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS'
+        run: brew install ninja osxutils
+
+      - name: Use latest Xcode (macOS)
+        if: runner.os == 'macOS'
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Cache the build
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Configure
+        run: >-
+          cmake -B ${{ env.BUILD_DIR }}
+          -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }}
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          -DWAVE_RIDER_LTO=${{ env.WAVE_RIDER_LTO }}
+          ${{ env.OSX_ARCH_FLAG }}
+          ${{ matrix.extra-flags }} .
+
+      - name: Build
+        run: cmake --build ${{ env.BUILD_DIR }} --config ${{ env.BUILD_TYPE }}
+
+      - name: Test
+        working-directory: ${{ env.BUILD_DIR }}
+        run: ctest --output-on-failure
+
+      - name: Read in .env from CMake # see cmake/GitHubENV.cmake
+        run: |
+          cat .env
+          cat .env >> $GITHUB_ENV
+
+      - name: Set paths for the next steps
+        run: |
+          ARTIFACTS_PATH=${{ env.BUILD_DIR }}/${{ env.PROJECT_NAME }}_artefacts/${{ env.BUILD_TYPE }}
+          echo "ARTIFACTS_PATH=$ARTIFACTS_PATH" >> $GITHUB_ENV
+          echo "VST3_PATH=$ARTIFACTS_PATH/VST3/${{ env.PRODUCT_NAME }}.vst3" >> $GITHUB_ENV
+          echo "AU_PATH=$ARTIFACTS_PATH/AU/${{ env.PRODUCT_NAME }}.component" >> $GITHUB_ENV
+          echo "CLAP_PATH=$ARTIFACTS_PATH/CLAP/${{ env.PRODUCT_NAME }}.clap" >> $GITHUB_ENV
+          echo "STANDALONE_PATH=$ARTIFACTS_PATH/Standalone/${{ env.PRODUCT_NAME }}.app" >> $GITHUB_ENV
+          # No spaces: GitHub renames release assets with spaces, which
+          # would break SHA256SUMS. A fast build's artefacts carry
+          # ARTIFACT_SUFFIX (-noLTO, -arm64-noLTO): not for release.
+          echo "ARTIFACT_NAME=${{ env.PROJECT_NAME }}-${{ env.VERSION }}-${{ matrix.name }}${{ env.ARTIFACT_SUFFIX }}" >> $GITHUB_ENV
+
+      - name: Pluginval
+        run: |
+          curl -LO "https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_${{ matrix.name }}.zip"
+          7z x pluginval_${{ matrix.name }}.zip
+          ${{ matrix.pluginval-binary }} --strictness-level 10 --verbose --validate "${{ env.VST3_PATH }}"
+
+      # ---------------------------------------------------------------- macOS
+      # The icon goes into the bundles before signing: it changes their contents.
+      - name: Add custom icons (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ICONSET=WaveRider.iconset
+          mkdir -p $ICONSET
+          for size in 16 32 128 256 512; do
+            sips -z $size $size packaging/icon.png --out $ICONSET/icon_${size}x${size}.png
+            sips -z $((size * 2)) $((size * 2)) packaging/icon.png --out $ICONSET/icon_${size}x${size}@2x.png
+          done
+          iconutil -c icns $ICONSET -o packaging/WaveRider.icns
+
+          # Use the icns as its own icon resource, then copy that resource
+          # into each bundle's "Icon\r" file and set the custom icon flag.
+          sips -i packaging/WaveRider.icns
+          DeRez -only icns packaging/WaveRider.icns > /tmp/icons
+          for bundle in "${{ env.VST3_PATH }}" "${{ env.AU_PATH }}" "${{ env.CLAP_PATH }}"; do
+            Rez -a /tmp/icons -o "$bundle/Icon"$'\r'
+            SetFile -a C "$bundle"
+          done
+
+      - name: Import certificates (macOS)
+        if: runner.os == 'macOS' && env.HAVE_MACOS_SIGNING_SECRETS == 'true'
+        uses: sudara/basic-macos-keychain-action@v1
+        with:
+          dev-id-app-cert: ${{ secrets.DEV_ID_APP_CERT }}
+          dev-id-app-password: ${{ secrets.DEV_ID_APP_PASSWORD }}
+          dev-id-installer-cert: ${{ secrets.DEV_ID_INSTALLER_CERT }}
+          dev-id-installer-password: ${{ secrets.DEV_ID_INSTALLER_PASSWORD }}
+
+      - name: Codesign (macOS)
+        if: runner.os == 'macOS' && env.HAVE_MACOS_SIGNING_SECRETS == 'true'
+        timeout-minutes: 5
+        run: |
+          IDENTITY="${{ secrets.DEVELOPER_ID_APPLICATION }}"
+          for bundle in "${{ env.VST3_PATH }}" "${{ env.AU_PATH }}" "${{ env.CLAP_PATH }}"; do
+            codesign --force -s "$IDENTITY" -v "$bundle" --deep --strict --options=runtime --timestamp
+          done
+          # The Standalone gets the entitlements JUCE generated for it
+          # (audio input, preset folder; see docs/architecture.md).
+          codesign --force -s "$IDENTITY" -v "${{ env.STANDALONE_PATH }}" --deep --strict --options=runtime --timestamp \
+            --entitlements "${{ env.BUILD_DIR }}/${{ env.PROJECT_NAME }}_artefacts/JuceLibraryCode/${{ env.PROJECT_NAME }}_Standalone.entitlements"
+
+      - name: Build the installer (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: |
+          pkgbuild --identifier "${{ env.BUNDLE_ID }}.au.pkg" --version $VERSION --component "${{ env.AU_PATH }}" --install-location "/Library/Audio/Plug-Ins/Components" "packaging/${{ env.PRODUCT_NAME }}.au.pkg"
+          pkgbuild --identifier "${{ env.BUNDLE_ID }}.vst3.pkg" --version $VERSION --component "${{ env.VST3_PATH }}" --install-location "/Library/Audio/Plug-Ins/VST3" "packaging/${{ env.PRODUCT_NAME }}.vst3.pkg"
+          pkgbuild --identifier "${{ env.BUNDLE_ID }}.clap.pkg" --version $VERSION --component "${{ env.CLAP_PATH }}" --install-location "/Library/Audio/Plug-Ins/CLAP" "packaging/${{ env.PRODUCT_NAME }}.clap.pkg"
+
+          # The Standalone always installs in /Applications.
+          pkgbuild --analyze --root "$(dirname "${{ env.STANDALONE_PATH }}")" standalone.plist
+          plutil -replace BundleIsRelocatable -bool NO standalone.plist
+          pkgbuild --identifier "${{ env.BUNDLE_ID }}.app.pkg" --version $VERSION --root "$(dirname "${{ env.STANDALONE_PATH }}")" --component-plist standalone.plist --install-location "/Applications" "packaging/${{ env.PRODUCT_NAME }}.app.pkg"
+
+          cd packaging
+          envsubst < distribution.xml.template > distribution.xml
+          if [ "$HAVE_MACOS_SIGNING_SECRETS" = "true" ]; then
+            productbuild --resources ./resources --distribution distribution.xml --sign "${{ secrets.DEVELOPER_ID_INSTALLER }}" --timestamp "${{ env.ARTIFACT_NAME }}.pkg"
+          else
+            echo "No signing secrets: building an unsigned installer."
+            productbuild --resources ./resources --distribution distribution.xml "${{ env.ARTIFACT_NAME }}.pkg"
+          fi
+
+      - name: Notarize (macOS)
+        if: runner.os == 'macOS' && env.HAVE_MACOS_SIGNING_SECRETS == 'true'
+        timeout-minutes: 30
+        working-directory: packaging
+        run: |
+          xcrun notarytool submit "${{ env.ARTIFACT_NAME }}.pkg" --apple-id ${{ secrets.NOTARIZATION_USERNAME }} --password ${{ secrets.NOTARIZATION_PASSWORD }} --team-id ${{ secrets.TEAM_ID }} --wait
+          xcrun stapler staple "${{ env.ARTIFACT_NAME }}.pkg"
+
+      - name: Upload pkg (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}.pkg
+          path: packaging/${{ env.ARTIFACT_NAME }}.pkg
+
+      # -------------------------------------------------------------- Windows
+      - name: Codesign the plugins (Windows)
+        if: runner.os == 'Windows' && env.HAVE_AZURE_CLIENT_SECRET == 'true'
+        uses: azure/trusted-signing-action@v0.5.1
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_ENDPOINT }}
+          trusted-signing-account-name: ${{ secrets.AZURE_CODE_SIGNING_NAME }}
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
+          files-folder: ${{ env.ARTIFACTS_PATH }}
+          files-folder-filter: exe,vst3,clap
+          files-folder-recurse: true
+
+      - name: Build the installer (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          iscc "packaging\installer.iss"
+          # installer.iss names the file without ARTIFACT_SUFFIX
+          mv "packaging/Output/${{ env.PROJECT_NAME }}-${{ env.VERSION }}-Windows.exe" "${{ env.ARTIFACTS_PATH }}/${{ env.ARTIFACT_NAME }}.exe"
+
+      - name: Codesign the installer (Windows)
+        if: runner.os == 'Windows' && env.HAVE_AZURE_CLIENT_SECRET == 'true'
+        uses: azure/trusted-signing-action@v0.5.1
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_ENDPOINT }}
+          trusted-signing-account-name: ${{ secrets.AZURE_CODE_SIGNING_NAME }}
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
+          files-folder: ${{ env.ARTIFACTS_PATH }}
+          files-folder-filter: exe
+          files-folder-recurse: false
+
+      - name: Upload exe (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}.exe
+          path: ${{ env.ARTIFACTS_PATH }}/${{ env.ARTIFACT_NAME }}.exe
+
+      # ---------------------------------------------------------------- Linux
+      - name: Build the tarball (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          DIR="${{ env.ARTIFACT_NAME }}"
+          mkdir -p "$DIR"
+          cp -R "${{ env.VST3_PATH }}" "${{ env.CLAP_PATH }}" "$DIR/"
+          cp "${{ env.ARTIFACTS_PATH }}/Standalone/${{ env.PRODUCT_NAME }}" "$DIR/"
+          cp LICENSE COPYING.LESSER "$DIR/"
+          cat > "$DIR/INSTALL.txt" <<EOF
+          Wave Rider ${{ env.VERSION }} for Linux (x86_64)
+
+          Install for your user:
+
+            mkdir -p ~/.vst3 ~/.clap
+            cp -r "Wave Rider.vst3" ~/.vst3/
+            cp "Wave Rider.clap" ~/.clap/
+
+          Or for all users: /usr/lib/vst3 and /usr/lib/clap.
+
+          The Standalone app is the file "Wave Rider". Run it from here or
+          copy it to a folder in your PATH, such as ~/.local/bin.
+
+          Your presets are kept in ~/Documents/Wave Rider/Presets.
+
+          Wave Rider is free software under GPL-3.0-or-later. See LICENSE.
+          Source: https://github.com/sgorpi/wave-rider
+          EOF
+          tar -czf "$DIR.tar.gz" "$DIR"
+
+      - name: Upload tarball (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}.tar.gz
+          path: ${{ env.ARTIFACT_NAME }}.tar.gz
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    needs: build_and_test
+    permissions:
+      contents: write
+    env:
+      HAVE_GPG_KEY: ${{ secrets.GPG_SIGNING_KEY != '' && secrets.GPG_PASSPHRASE != '' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download the installers
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum *.pkg *.exe *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Sign SHA256SUMS
+        if: env.HAVE_GPG_KEY == 'true'
+        working-directory: dist
+        env:
+          GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          export GNUPGHOME="$(mktemp -d)"
+          echo "$GPG_SIGNING_KEY" | gpg --batch --import
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" \
+            --armor --detach-sign --output SHA256SUMS.asc SHA256SUMS
+
+          # Check the signature against the public key in the repository.
+          export GNUPGHOME="$(mktemp -d)"
+          gpg --batch --import ../packaging/wave-rider-signing-key.asc
+          gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v heading="## $VERSION" '$0 == heading { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md > release_notes.md
+          if [ ! -s release_notes.md ]; then
+            echo "CHANGELOG.md has no '## $VERSION' section." >&2
+            exit 1
+          fi
+          cat release_notes.md
+
+      - name: Create the release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Wave Rider ${{ github.ref_name }}
+          body_path: release_notes.md
+          prerelease: true
+          files: |
+            dist/*.pkg
+            dist/*.exe
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/SHA256SUMS.asc
+          fail_on_unmatched_files: false

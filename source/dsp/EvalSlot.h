@@ -1,0 +1,162 @@
+/*  Wave Rider — one evaluation slot: read the fit at a position, shape it
+    Copyright (C) 2026 Hedde Bosman
+    SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+#pragma once
+
+#include "FitPair.h"
+#include "ModSources.h"
+
+#include <juce_audio_basics/juce_audio_basics.h>
+
+#include <cmath>
+
+/*  One evaluation slot: reads the fit at a position and scales the result.
+
+    The slot holds the smoothed controls, which are shared by all channels.
+    Call advance() once per sample, then read() once per channel.
+
+    The position is a base plus modulation. In Free mode the base is in ms
+    and 100 % depth is 50 ms; in Note mode the base is in cycles of the
+    tracked note and 100 % depth is 4 cycles. The final position is not
+    limited: the fit accepts any position and valueLimit bounds the result.
+
+    The inject offset is its own base (or the position, with Link on) plus
+    the same sources with their own depths, where 100 % is 20 ms in both
+    modes. It is not limited here either; the processor limits it.
+
+    The Ceiling shapes the fit's value before valueLimit and the level:
+    Hard clamps it to ±T, Log maps it to T asinh (x / T). T is the ceiling
+    as a gain, scaled so that the top of the range is valueLimit itself;
+    at the default (top, Hard) the ceiling and the limit are one clamp.
+*/
+class EvalSlot
+{
+public:
+    static constexpr double positionSmoothingSeconds = 0.02;
+    static constexpr double levelSmoothingSeconds = 0.02;
+    static constexpr double switchFadeSeconds = 0.01;
+    static constexpr double ceilingSmoothingSeconds = 0.02;
+
+    /** What 100 % modulation depth means in each mode. */
+    static constexpr double freeDepthMs = 50.0;
+    static constexpr double noteDepthCycles = 4.0;
+
+    /** What 100 % inject modulation depth means, in both modes. */
+    static constexpr double injectDepthMs = 20.0;
+
+    /** A slot value never leaves this range, so one extreme extrapolation
+        cannot carry huge numbers further down the chain. */
+    static constexpr double valueLimit = 16.0;
+
+    /** The top of the Ceiling's range, where T equals valueLimit. */
+    static constexpr float ceilingTopDb = 24.0f;
+
+    /** The ceiling T for a Ceiling setting in dB: valueLimit at +24 dB,
+        and 0.064 at -24 dB. */
+    static double ceilingGain (float ceilingDb) noexcept
+    {
+        return valueLimit * std::pow (10.0, (double) (ceilingDb - ceilingTopDb) / 20.0);
+    }
+
+    /** At or below this level the slot is silent. */
+    static constexpr float silentDb = -60.0f;
+
+    /** The controls for one sample. */
+    struct Frame
+    {
+        double positionSamples = 0.0; // relative to the newest input sample
+        double injectSamples = 0.0; // where the value lands, relative to now; the processor limits it
+        float gain = 0.0f; // level, on/off fade and polarity in one factor
+        double ceiling = valueLimit; // T, as a gain
+        double logAmount = 0.0; // 0 = Hard, 1 = Log
+    };
+
+    void prepare (double sampleRate);
+
+    /** The controls as they come from the parameters. */
+    struct Targets
+    {
+        bool on = false;
+        bool noteMode = false; // position in cycles of the tracked note instead of ms
+        float positionMs = 0.0f;
+        float positionCycles = -1.0f;
+        float lfo1DepthPercent = 0.0f;
+        float lfo2DepthPercent = 0.0f;
+        float envDepthPercent = 0.0f;
+        float injectMs = 0.0f;
+        float injectLfo1DepthPercent = 0.0f;
+        float injectLfo2DepthPercent = 0.0f;
+        float injectEnvDepthPercent = 0.0f;
+        bool injectLink = false; // inject offset follows the position
+        float gainDb = 0.0f;
+        bool invert = false;
+        float ceilingDb = ceilingTopDb;
+        bool logCeiling = false; // Ceiling Shape Log instead of Hard
+    };
+
+    void setTargets (const Targets& targets) noexcept;
+
+    /** Jumps to the targets, so playback does not open with a ramp. */
+    void snapToTargets() noexcept;
+
+    /** Advances the smoothers by one sample and applies the modulation. */
+    Frame advance (const ModSources::Values& mod) noexcept;
+
+    /** The unscaled, unlimited value of the fit for this frame, crossfading
+        between two degrees (degreeMix 0 = degreeFrom, 1 = degreeTo). May be
+        non-finite if the fit is; the caller checks. */
+    static double read (const FitPair& fit, const Frame& frame, int degreeFrom, int degreeTo, double degreeMix) noexcept
+    {
+        const double to = fit.evaluate (frame.positionSamples, degreeTo);
+
+        if (degreeMix >= 1.0 || degreeFrom == degreeTo)
+            return to;
+
+        const double from = fit.evaluate (frame.positionSamples, degreeFrom);
+        return from + degreeMix * (to - from);
+    }
+
+    /** The ceiling's two shapes, for a finite value and T > 0. */
+    static double hardCeiling (double value, double ceiling) noexcept
+    {
+        return juce::jlimit (-ceiling, ceiling, value);
+    }
+
+    static double logCeiling (double value, double ceiling) noexcept
+    {
+        return ceiling * std::asinh (value / ceiling);
+    }
+
+    /** Applies the ceiling to a finite value from read(), limits it and
+        applies the frame's gain. */
+    static float scale (double value, const Frame& frame) noexcept
+    {
+        auto shaped = hardCeiling (value, frame.ceiling);
+
+        // Only while Log is on or fading, so that Hard is exactly the clamp.
+        if (frame.logAmount > 0.0)
+            shaped += frame.logAmount * (logCeiling (value, frame.ceiling) - shaped);
+
+        return (float) juce::jlimit (-valueLimit, valueLimit, shaped) * frame.gain;
+    }
+
+private:
+    double samplesPerMs = 48.0;
+
+    juce::SmoothedValue<double> position; // samples, the Free base
+    juce::SmoothedValue<double> cycles; // the Note base
+    juce::SmoothedValue<double> noteAmount; // 0 = Free, 1 = Note
+    std::array<juce::SmoothedValue<double>, ModSources::numLfos> lfoDepth; // -1 .. +1
+    juce::SmoothedValue<double> envDepth; // -1 .. +1
+    juce::SmoothedValue<double> inject; // samples, the unlinked offset
+    std::array<juce::SmoothedValue<double>, ModSources::numLfos> injectLfoDepth; // -1 .. +1
+    juce::SmoothedValue<double> injectEnvDepth; // -1 .. +1
+    juce::SmoothedValue<double> linkAmount; // 0 = own offset, 1 = follows the position
+    juce::SmoothedValue<float> level; // linear
+    juce::SmoothedValue<float> onAmount; // 0 .. 1
+    juce::SmoothedValue<float> polarity; // +1 .. -1, passes through zero
+    juce::SmoothedValue<double, juce::ValueSmoothingTypes::Multiplicative> ceiling; // T; a straight line in dB
+    juce::SmoothedValue<double> logAmount; // 0 = Hard, 1 = Log
+};
