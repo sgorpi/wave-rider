@@ -216,7 +216,8 @@ include(Tests)
 # silence its warnings. See tests/reference/ffal/README.md.
 file(GLOB FfalSources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reference/ffal/*.cpp")
 if (MSVC)
-    set_source_files_properties(${FfalSources} PROPERTIES COMPILE_OPTIONS "/w")
+    # MSVC's <cmath> defines M_PI only with _USE_MATH_DEFINES.
+    set_source_files_properties(${FfalSources} PROPERTIES COMPILE_OPTIONS "/w" COMPILE_DEFINITIONS _USE_MATH_DEFINES)
 else ()
     set_source_files_properties(${FfalSources} PROPERTIES COMPILE_OPTIONS "-w")
 endif ()

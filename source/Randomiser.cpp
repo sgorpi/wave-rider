@@ -64,10 +64,10 @@ void Randomiser::setSettings (const Settings& settings)
     tree.setProperty (amountKey, juce::jlimit (0.0f, 100.0f, settings.amountPercent), nullptr);
 
     for (int g = 0; g < numGroups; ++g)
-        tree.setProperty (getKey ((Group) g), settings.groups[(size_t) g], nullptr);
+        tree.setProperty (getKey ((Group) g), settings.groups.test ((size_t) g), nullptr);
 
     for (int s = 0; s < params::numSlots; ++s)
-        tree.setProperty (slotKey (s + 1), settings.slots[(size_t) s], nullptr);
+        tree.setProperty (slotKey (s + 1), settings.slots.test ((size_t) s), nullptr);
 }
 
 //==============================================================================
