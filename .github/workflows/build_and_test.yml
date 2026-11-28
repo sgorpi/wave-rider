@@ -259,7 +259,7 @@ jobs:
       # -------------------------------------------------------------- Windows
       - name: Codesign the plugins (Windows)
         if: runner.os == 'Windows' && env.HAVE_AZURE_CLIENT_SECRET == 'true'
-        uses: azure/trusted-signing-action@v0.5.1
+        uses: azure/trusted-signing-action@v2.0.0
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -280,7 +280,7 @@ jobs:
 
       - name: Codesign the installer (Windows)
         if: runner.os == 'Windows' && env.HAVE_AZURE_CLIENT_SECRET == 'true'
-        uses: azure/trusted-signing-action@v0.5.1
+        uses: azure/trusted-signing-action@v2.0.0
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
