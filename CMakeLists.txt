@@ -225,5 +225,12 @@ endif ()
 # A separate target for Benchmarks (keeps the Tests target fast)
 include(Benchmarks)
 
+# The tests and benchmarks make processors on the stack. MSVC's default stack
+# is 1 MB; give them the 8 MB of Linux. Hosts make processors on the heap.
+if (MSVC)
+    target_link_options(Tests PRIVATE /STACK:8388608)
+    target_link_options(Benchmarks PRIVATE /STACK:8388608)
+endif ()
+
 # Output some config for CI (like our PRODUCT_NAME)
 include(GitHubENV)

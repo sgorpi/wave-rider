@@ -727,7 +727,10 @@ TEST_CASE ("The last author is shared through the settings file", "[presets][lib
 
 TEST_CASE ("An unwritable root is reported as unavailable", "[presets][library]")
 {
-    const PresetLibrary library (juce::File ("/proc/no-such-dir/Wave Rider"), {});
+    // A folder can't be created below an ordinary file, on any system.
+    const juce::TemporaryFile blocker;
+    REQUIRE (blocker.getFile().replaceWithText ("not a folder"));
+    const PresetLibrary library (blocker.getFile().getChildFile ("Wave Rider"), {});
     CHECK_FALSE (library.isAvailable());
     CHECK (library.getAllPresets().empty());
 }

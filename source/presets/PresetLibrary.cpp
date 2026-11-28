@@ -34,6 +34,20 @@ namespace
             return naturalLess (a.getFileNameWithoutExtension(), b.getFileNameWithoutExtension());
         });
     }
+
+    /** Lists the visible files or folders in a folder, in natural order. On
+        Windows, JUCE's ignoreHiddenFiles goes by the hidden attribute only, so
+        names that start with "." are skipped here too, as on macOS and Linux. */
+    juce::Array<juce::File> visibleChildren (const juce::File& folder, int whatToLookFor, const juce::String& wildcard)
+    {
+        auto children = folder.findChildFiles (whatToLookFor | juce::File::ignoreHiddenFiles,
+            false,
+            wildcard,
+            juce::File::FollowSymlinks::noCycles);
+        children.removeIf ([] (const juce::File& f) { return f.getFileName().startsWithChar ('.'); });
+        sortNaturally (children);
+        return children;
+    }
 }
 
 PresetLibrary::PresetLibrary (juce::File rootFolder, const std::vector<juce::String>& factoryPresets)
@@ -136,11 +150,7 @@ bool PresetLibrary::createUserFolder() const
 //==============================================================================
 void PresetLibrary::scan (const juce::File& folder, const juce::String& relative, std::vector<Entry>& out) const
 {
-    auto files = folder.findChildFiles (juce::File::findFiles | juce::File::ignoreHiddenFiles,
-        false,
-        "*" + presets::fileExtension,
-        juce::File::FollowSymlinks::noCycles);
-    sortNaturally (files);
+    const auto files = visibleChildren (folder, juce::File::findFiles, "*" + presets::fileExtension);
 
     for (const auto& file : files)
     {
@@ -156,11 +166,7 @@ void PresetLibrary::scan (const juce::File& folder, const juce::String& relative
             file });
     }
 
-    auto folders = folder.findChildFiles (juce::File::findDirectories | juce::File::ignoreHiddenFiles,
-        false,
-        "*",
-        juce::File::FollowSymlinks::noCycles);
-    sortNaturally (folders);
+    const auto folders = visibleChildren (folder, juce::File::findDirectories, "*");
 
     for (const auto& sub : folders)
         scan (sub, relative + sub.getFileName() + "/", out);
@@ -168,11 +174,7 @@ void PresetLibrary::scan (const juce::File& folder, const juce::String& relative
 
 void PresetLibrary::scanFolders (const juce::File& folder, const juce::String& relative, juce::StringArray& out) const
 {
-    auto folders = folder.findChildFiles (juce::File::findDirectories | juce::File::ignoreHiddenFiles,
-        false,
-        "*",
-        juce::File::FollowSymlinks::noCycles);
-    sortNaturally (folders);
+    const auto folders = visibleChildren (folder, juce::File::findDirectories, "*");
 
     for (const auto& sub : folders)
     {

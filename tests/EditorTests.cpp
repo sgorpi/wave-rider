@@ -580,10 +580,12 @@ namespace
         return 0.0f;
     }
 
-    /** Rounded: the range mapping can move a value in the last bits. */
+    /** Rounded: the range mapping can move a value in the last bits. In
+        double, because fast math may divide by 1000 as a multiplication by
+        0.001, which is not exact in float. */
     float mixOf (PluginProcessor& plugin)
     {
-        return std::round (plugin.apvts.getRawParameterValue ("mix")->load() * 1000.0f) / 1000.0f;
+        return (float) (std::round (plugin.apvts.getRawParameterValue ("mix")->load() * 1000.0) / 1000.0);
     }
 
     ui::PresetBar& presetBarOf (PluginEditor& editor)
