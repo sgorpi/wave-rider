@@ -385,6 +385,7 @@ So the AUv3 has to be built with `-G Xcode`. The CI workflow (`build_and_test.ym
 - Formats: Standalone, VST3, AU, and CLAP through clap-juce-extensions. The AUv3 returns in a later version (roadmap.md).
 - A `FactoryPresets` binary data target from `presets/factory/*.wrpreset` (see "Presets"), and the macOS sandbox options for the AUv3.
 - FFAL in `tests/reference/ffal/` is compiled only into the `Tests` target, with warnings off.
+- Release builds use fast math (`-Ofast`, `/fp:fast`), except `source/dsp/PolyFit.cpp` and FFAL on MSVC: they use `/fp:precise`, so the fit runs its recurrences in source order and matches FFAL within 1e-9, as with GCC and Clang.
 - `WAVE_RIDER_LTO` (THIN, FULL or OFF) sets link-time optimisation for Release builds. THIN is the default: ThinLTO on Clang, `-flto=auto` on GCC (parallel LTRANS jobs), `/GL /LTCG` on MSVC. CI uses OFF for fast branch and PR builds.
 
 ## Source layout

@@ -216,14 +216,24 @@ include(Tests)
 # silence its warnings. See tests/reference/ffal/README.md.
 file(GLOB FfalSources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/reference/ffal/*.cpp")
 if (MSVC)
-    # MSVC's <cmath> defines M_PI only with _USE_MATH_DEFINES.
-    set_source_files_properties(${FfalSources} PROPERTIES COMPILE_OPTIONS "/w" COMPILE_DEFINITIONS _USE_MATH_DEFINES)
+    # MSVC's <cmath> defines M_PI only with _USE_MATH_DEFINES. /fp:precise:
+    # see PolyFit below.
+    set_source_files_properties(${FfalSources} PROPERTIES COMPILE_OPTIONS "/w;/fp:precise" COMPILE_DEFINITIONS _USE_MATH_DEFINES)
 else ()
     set_source_files_properties(${FfalSources} PROPERTIES COMPILE_OPTIONS "-w")
 endif ()
 
 # A separate target for Benchmarks (keeps the Tests target fast)
 include(Benchmarks)
+
+# MSVC: the fit uses /fp:precise. /fp:fast reorders its recurrences enough to
+# change the result by up to 1e-6 of full scale against FFAL (degree 8, read
+# beyond a long window). GCC and Clang keep -Ofast: with it they match FFAL
+# within 1e-9. A file's options come after the target's /fp:fast on the
+# command line, and the last /fp wins.
+if (MSVC)
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/source/dsp/PolyFit.cpp" PROPERTIES COMPILE_OPTIONS "/fp:precise")
+endif ()
 
 # The tests and benchmarks make processors on the stack. MSVC's default stack
 # is 1 MB; give them the 8 MB of Linux. Hosts make processors on the heap.

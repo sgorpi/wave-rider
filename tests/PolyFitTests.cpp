@@ -32,15 +32,10 @@ namespace
         return v;
     }
 
-    /*  How closely PolyFit must follow FFAL. Both run the same recurrences,
-        but the compiler may reorder them under fast math. MSVC's /fp:fast
-        reorders more than -Ofast does with GCC or Clang, and degree 8 read
-        beyond a long window magnifies that: up to about 1e-6 of full scale. */
-#if JUCE_MSVC
-    constexpr double ffalTolerance = 1e-5;
-#else
+    /*  How closely PolyFit must follow FFAL. Both run the same recurrences.
+        On MSVC both are compiled with /fp:precise (see CMakeLists.txt):
+        /fp:fast reorders them enough to miss this by up to 1e-6. */
     constexpr double ffalTolerance = 1e-9;
-#endif
 
     bool closeTo (double value, double expected, double relativeTolerance)
     {
