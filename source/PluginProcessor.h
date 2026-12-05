@@ -7,6 +7,7 @@
 
 #include "Parameters.h"
 #include "Randomiser.h"
+#include "StateMigration.h"
 #include "dsp/EvalSlot.h"
 #include "dsp/FitPair.h"
 #include "dsp/ModSources.h"
@@ -62,7 +63,8 @@ public:
     juce::AudioProcessorParameter* getBypassParameter() const override;
 
     /** Written into the saved state as the `stateVersion` attribute. */
-    static constexpr int stateVersion = 1;
+    static constexpr int stateVersion = stateMigration::currentVersion;
+    static inline const juce::Identifier stateVersionAttr { "stateVersion" };
 
     juce::AudioProcessorValueTreeState apvts;
 

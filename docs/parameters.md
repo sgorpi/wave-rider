@@ -32,7 +32,7 @@ Notes:
 | `glideMs` | Glide | float | 0 .. 2000, skewed toward 0 | 20 | ms | is itself the smoothing time of the note period |
 | `lfo1RateHz` | LFO 1 Rate | float | 0.01 .. 50, log skew | 1.0 | Hz | block |
 | `lfo1Sync` | LFO 1 Sync | bool | — | off | — | none |
-| `lfo1Division` | LFO 1 Division | choice | 4 bars / 2 bars / 1 bar / 1/2 / 1/4 / 1/8 / 1/16 / 1/32, plus dotted and triplet of 1/2 .. 1/16 | 1/4 | — | none |
+| `lfo1Division` | LFO 1 Division | choice | 4 bars .. 1/32, with dotted and triplet values, sorted by length (see notes) | 1/4 | — | none |
 | `lfo1Shape` | LFO 1 Shape | choice | Sine / Triangle / Saw Up / Saw Down / Square / Sample & Hold | Sine | — | none |
 | `lfo1Phase` | LFO 1 Phase | float | 0 .. 360 | 0 | ° | 20 ms, per sample |
 | `lfo1Restart` | LFO 1 Restart | choice | Song / Every note / First note | Song | — | none; the reset goes through the 1 ms slew |
@@ -59,7 +59,20 @@ Notes:
   - Until the first note arrives, an LFO in a note mode runs free. Sample & Hold draws a new value at every restart. More entries (e.g. a one-shot) may be appended later; existing entries keep their order.
 - **Phase** shifts the LFO's cycle: 0° is the shape's own start (Sine at 0 rising, Triangle at 0 rising, Saw Up at −1, Saw Down at +1, Square at +1), 90° is a quarter cycle later. It acts the same with Sync on or off. Automating across the 360/0 wrap sweeps back through the whole cycle; that is accepted.
 - A synced LFO takes one division per cycle. A bar is four quarter notes, whatever the host's time signature. Without a host tempo the LFO runs at its Hz rate.
-- The division list has 16 entries in this order, which is the saved index: 4 bars, 2 bars, 1 bar, 1/2, 1/4, 1/8, 1/16, 1/32, then 1/2 .. 1/16 dotted, then 1/2 .. 1/16 triplet.
+- The division list has 16 entries, sorted from slow to fast. The order is the saved index:
+
+  | Index | Division | Quarter notes | Index | Division | Quarter notes |
+  |---|---|---|---|---|---|
+  | 0 | 4 bars | 16 | 8 | 1/8 dotted | 0.75 |
+  | 1 | 2 bars | 8 | 9 | 1/4 triplet | 2/3 |
+  | 2 | 1 bar | 4 | 10 | 1/8 | 0.5 |
+  | 3 | 1/2 dotted | 3 | 11 | 1/16 dotted | 0.375 |
+  | 4 | 1/2 | 2 | 12 | 1/8 triplet | 1/3 |
+  | 5 | 1/4 dotted | 1.5 | 13 | 1/16 | 0.25 |
+  | 6 | 1/2 triplet | 4/3 | 14 | 1/16 triplet | 1/6 |
+  | 7 | 1/4 | 1 | 15 | 1/32 | 0.125 |
+
+  State version 1 (0.1.0) had another order. Sessions and presets from it are migrated (architecture.md, "State versions"). Host automation of a Division is not: it now selects other divisions.
 - `glideMs` is skewed so that 200 ms sits at the middle of the knob.
 
 ## Per slot (N = 1 .. 4)

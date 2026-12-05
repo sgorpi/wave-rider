@@ -70,6 +70,16 @@ Parameter IDs are a contract ([parameters.md](parameters.md)). Add, never rename
 
 Changing a default also needs the writer: Init is written from the defaults.
 
+### Changing what a stored value means
+
+Reordering a choice list, or changing a range or unit, changes the meaning of values in saved sessions and presets. Do it only with the owner's agreement (the IDs are a contract).
+
+1. If the current `stateMigration::currentVersion` was already released, raise it. Changes between two releases share one version.
+2. Add the step to `migrate (Values&, int)` in `source/StateMigration.cpp`. It works on real values by ID; the caller clamps to the new ranges afterwards.
+3. Test that a session and a preset of the old version give the same result after loading (`tests/StateMigrationTests.cpp`).
+4. Migrate the factory presets: they must say the new version and sound the same. The writer (`[.writefactory]`) does this, because it loads each file through the migration.
+5. Add the version to architecture.md, "State versions", and note in the changelog what host automation of the changed parameters does now.
+
 ## Findings worth keeping
 
 Short notes from building the plugin. Each points to where the design is described.

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Changed:
+- The LFO divisions are sorted by length, from 4 bars to 1/32. Sessions and presets from 0.1.0 load with the same divisions. **Host automation of an LFO Division is not converted:** after the update it selects other divisions. Redraw such automation.
+
+Docs:
+- README: how to send MIDI notes to Wave Rider in Ableton Live.
+
 ## 0.1.0
 
 First public pre-release.

@@ -59,6 +59,17 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 
 The signature must be "Good" and come from this key: `5A94 9FF0 2445 37DF 6A33  B48F CC24 DB34 A8EC 6033` (Wave Rider release signing). On macOS, use `shasum -a 256 -c` in place of `sha256sum -c`.
 
+## MIDI notes
+
+Wave Rider is an audio effect that also takes MIDI notes. Notes drive the Note mode of the slots, the envelope, and the note restarts of the LFOs. Without notes it works as a plain effect.
+
+**Ableton Live** does not send MIDI to audio effects in the usual way. To play Wave Rider with notes:
+
+1. Put Wave Rider as the first effect on its own audio track, and send the sound to process to that track.
+2. On a MIDI track, set "MIDI To" to that audio track, and choose Wave Rider in the box below it.
+
+See also [this thread](https://www.reddit.com/r/ableton/comments/18nj4oz/vst_effect_plugins_not_detecting_midi_input/).
+
 ## Build from source
 
 You need CMake 3.25 or newer and a C++23 compiler (recent GCC, Clang, Xcode or Visual Studio 2022). On Linux, install JUCE's dependencies first (the list is in `.github/workflows/build_and_test.yml`).

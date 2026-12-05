@@ -139,7 +139,7 @@ TEST_CASE ("Saved state carries the state version", "[state]")
     const auto xml = juce::AudioProcessor::getXmlFromBinary (data.getData(), (int) data.getSize());
     REQUIRE (xml != nullptr);
     CHECK (xml->hasTagName (plugin.apvts.state.getType()));
-    CHECK (xml->getIntAttribute ("stateVersion") == 1);
+    CHECK (xml->getIntAttribute ("stateVersion") == PluginProcessor::stateVersion);
 }
 
 TEST_CASE ("Foreign or broken state is ignored", "[state]")

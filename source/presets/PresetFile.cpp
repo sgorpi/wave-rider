@@ -6,10 +6,11 @@
 #include "PresetFile.h"
 
 #include "../Parameters.h"
+#include "../StateMigration.h"
 
 #include <cmath>
 #include <locale>
-#include <map>
+#include <set>
 #include <sstream>
 
 namespace presets
@@ -242,10 +243,22 @@ namespace presets
             return std::nullopt;
 
         // The first entry of an ID counts; later duplicates are ignored.
-        std::map<juce::String, juce::String> texts;
+        // Text that is not a number is left out, so it gets the default.
+        std::set<juce::String> seen;
+        stateMigration::Values stored;
 
         for (auto* p : xml.getChildWithTagNameIterator (valueTag))
-            texts.emplace (p->getStringAttribute (idAttr), p->getStringAttribute (valueAttr));
+        {
+            const auto paramId = p->getStringAttribute (idAttr);
+
+            if (! seen.insert (paramId).second)
+                continue;
+
+            if (auto parsed = parseDouble (p->getStringAttribute (valueAttr)))
+                stored.emplace (paramId, *parsed);
+        }
+
+        stateMigration::migrate (stored, metadata->stateVersion);
 
         Preset preset;
         preset.metadata = *metadata;
@@ -254,20 +267,17 @@ namespace presets
         for (auto* parameter : parameters)
         {
             auto value = defaultRealValue (*parameter);
-            const auto found = texts.find (parameter->paramID);
+            const auto found = stored.find (parameter->paramID);
 
-            if (found != texts.end())
+            if (found != stored.end())
             {
-                if (auto parsed = parseDouble (found->second))
-                {
-                    const auto& range = parameter->getNormalisableRange();
-                    auto v = juce::jlimit ((double) range.start, (double) range.end, *parsed);
+                const auto& range = parameter->getNormalisableRange();
+                auto v = juce::jlimit ((double) range.start, (double) range.end, found->second);
 
-                    if (! isContinuous (*parameter))
-                        v = juce::jlimit ((double) range.start, (double) range.end, std::round (v));
+                if (! isContinuous (*parameter))
+                    v = juce::jlimit ((double) range.start, (double) range.end, std::round (v));
 
-                    value = (float) v;
-                }
+                value = (float) v;
             }
 
             preset.values.push_back (value);

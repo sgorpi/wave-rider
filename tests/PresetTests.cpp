@@ -107,7 +107,7 @@ namespace
 
     juce::String presetText (const juce::String& name, const juce::String& body = {}, const juce::String& comment = {})
     {
-        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<WaveRiderPreset presetVersion=\"1\" stateVersion=\"1\" name=\""
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<WaveRiderPreset presetVersion=\"1\" stateVersion=\"" + juce::String (PluginProcessor::stateVersion) + "\" name=\""
                + name + "\" author=\"Test\" comment=\"" + comment + "\">" + body + "</WaveRiderPreset>\n";
     }
 

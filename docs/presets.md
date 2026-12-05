@@ -18,7 +18,7 @@ One preset per file, extension **`.wrpreset`**, as readable UTF-8 XML so people 
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<WaveRiderPreset presetVersion="1" stateVersion="1" pluginVersion="0.1.0"
+<WaveRiderPreset presetVersion="1" stateVersion="2" pluginVersion="0.1.0"
                  name="Tidal Flange" author="Sgorpi" comment="Slow flange from a second slot in the past.">
   <p id="inputGainDb" v="0"/>
   <p id="preFilterHz" v="20000"/>
@@ -36,7 +36,8 @@ One preset per file, extension **`.wrpreset`**, as readable UTF-8 XML so people 
 - If the root tag is not `WaveRiderPreset`, the file is not a preset: loading or importing it fails with a message, and nothing changes.
 - **A missing ID** gets that parameter's default (an older preset loaded into a newer plugin).
 - **An unknown ID is ignored** (a newer preset loaded into an older plugin). A higher `presetVersion` than the plugin knows is loaded the same way, as best effort.
-- A value outside the range is clamped. A value that is not a finite number gets the default.
+- **An older `stateVersion`** (or none, which counts as 1) is migrated to the current meaning of the values, the same way as a session. See architecture.md, "State versions".
+- A value outside the range is clamped (after the migration). A value that is not a finite number gets the default.
 - `bypass` is never read, even if a hand-edited file contains it.
 
 ## Where presets live

@@ -790,7 +790,7 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 
     if (auto xml = state.createXml())
     {
-        xml->setAttribute ("stateVersion", stateVersion);
+        xml->setAttribute (stateVersionAttr, stateVersion);
         copyXmlToBinary (*xml, destData);
     }
 }
@@ -803,6 +803,9 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
 
     auto state = juce::ValueTree::fromXml (*xml);
+    stateMigration::migrate (state, xml->getIntAttribute (stateVersionAttr, stateMigration::unversioned));
+    state.removeProperty (stateVersionAttr, nullptr);
+
     const auto stored = presets::presetState::fromValueTree (state.getChildWithName (presets::presetState::type));
     state.removeChild (state.getChildWithName (presets::presetState::type), nullptr);
 
