@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <map>
 #include <set>
 #include <utility>
 
@@ -170,6 +171,88 @@ namespace
     juce::File fileFor (const juce::File& dir, const juce::String& name)
     {
         return dir.getChildFile (name + presets::fileExtension);
+    }
+
+    /** The normalised values of a plugin's preset parameters, in list order. */
+    std::vector<float> heldValues (const PluginProcessor& plugin)
+    {
+        std::vector<float> values;
+
+        for (auto* p : plugin.getPresetParameters())
+            values.push_back (p->getValue());
+
+        return values;
+    }
+
+    std::vector<juce::XmlElement*> valueElements (juce::XmlElement& xml)
+    {
+        std::vector<juce::XmlElement*> elements;
+
+        for (auto* p : xml.getChildWithTagNameIterator ("p"))
+            elements.push_back (p);
+
+        return elements;
+    }
+
+    /** A preset file as the writer writes it: through the current parameter
+        list and the state migration, with the given metadata. IDs added
+        since get their default, and removed IDs go.
+
+        A value keeps its old text if that text loads to the same value and
+        is not longer. Reading a value back and writing the shortest text for
+        it can move it by a float step, because the range mapping is not
+        exact (architecture.md, "Value precision"). Without this, every run
+        of the writer would move some values a little further. */
+    std::unique_ptr<juce::XmlElement> rewrite (const juce::XmlElement& xml, const presets::Metadata& metadata)
+    {
+        PluginProcessor plugin; // never processed, so the load applies at once
+        REQUIRE (plugin.loadPreset (xml, Identity::factory (metadata.name)));
+        const auto rewritten = plugin.createPresetXml (metadata);
+        const auto held = heldValues (plugin);
+
+        // The first entry of an ID counts, as in presets::parse.
+        std::map<juce::String, juce::String> oldTexts;
+
+        for (auto* p : xml.getChildWithTagNameIterator ("p"))
+            oldTexts.emplace (p->getStringAttribute ("id"), p->getStringAttribute ("v"));
+
+        // The candidate has the current state version, so loading it
+        // migrates nothing. Each value is parsed on its own, so one load
+        // shows which old texts still give the same value.
+        auto candidate = std::make_unique<juce::XmlElement> (*rewritten);
+        const auto newElements = valueElements (*rewritten);
+        const auto candidateElements = valueElements (*candidate);
+        REQUIRE (candidateElements.size() == held.size());
+
+        for (auto* p : candidateElements)
+        {
+            const auto found = oldTexts.find (p->getStringAttribute ("id"));
+
+            if (found != oldTexts.end() && found->second.length() <= p->getStringAttribute ("v").length())
+                p->setAttribute ("v", found->second);
+        }
+
+        PluginProcessor probe;
+        REQUIRE (probe.loadPreset (*candidate, Identity::factory (metadata.name)));
+        const auto probed = heldValues (probe);
+
+        for (size_t i = 0; i < held.size(); ++i)
+            if (! juce::exactlyEqual (probed[i], held[i]))
+                candidateElements[i]->setAttribute ("v", newElements[i]->getStringAttribute ("v"));
+
+        // A value with a new text, from a migration or a new ID, can still
+        // land one float step off. The next run keeps that text.
+        PluginProcessor check;
+        REQUIRE (check.loadPreset (*candidate, Identity::factory (metadata.name)));
+        const auto checked = heldValues (check);
+
+        for (size_t i = 0; i < held.size(); ++i)
+        {
+            INFO (candidateElements[i]->getStringAttribute ("id"));
+            REQUIRE (std::abs (checked[i] - held[i]) <= normalisedTolerance);
+        }
+
+        return candidate;
     }
 
     //==============================================================================
@@ -379,6 +462,38 @@ TEST_CASE ("Every factory preset loads unmodified", "[presets][factory]")
     }
 }
 
+TEST_CASE ("Rewriting a factory preset changes no value", "[presets][factory]")
+{
+    // The files are at the current state version, so the writer must give
+    // back every value as it is, including after several runs.
+    const PresetLibrary library;
+
+    for (const auto& entry : library.getFactoryPresets())
+    {
+        INFO (entry.identity.name);
+        const auto original = library.read (entry.identity);
+        REQUIRE (original != nullptr);
+        const auto metadata = presets::readMetadata (*original);
+        REQUIRE (metadata.has_value());
+
+        auto current = rewrite (*original, meta (metadata->name, metadata->author, metadata->comment));
+
+        for (int run = 0; run < 3; ++run)
+            current = rewrite (*current, meta (metadata->name, metadata->author, metadata->comment));
+
+        const auto before = valueElements (*original);
+        const auto after = valueElements (*current);
+        REQUIRE (before.size() == after.size());
+
+        for (size_t i = 0; i < before.size(); ++i)
+        {
+            INFO (before[i]->getStringAttribute ("id"));
+            CHECK (after[i]->getStringAttribute ("id") == before[i]->getStringAttribute ("id"));
+            CHECK (after[i]->getStringAttribute ("v") == before[i]->getStringAttribute ("v"));
+        }
+    }
+}
+
 TEST_CASE ("Every factory preset stays finite and below the ceiling", "[presets][factory][audio]")
 {
     const PresetLibrary library;
@@ -457,7 +572,8 @@ TEST_CASE ("Print the factory preset levels", "[.factorylevels]")
     - Every other .wrpreset there is read and written again through the
       current parameter list, keeping its name, author and comment: IDs added
       since get their default, removed IDs go, and the values are formatted
-      the way PresetFile writes them. The file is named after the preset's
+      the way PresetFile writes them. A value whose text still loads the
+      same keeps it, so running the writer again changes nothing. The file is named after the preset's
       `name`, so a preset renamed inside the file gets its file renamed too.
     - With WAVE_RIDER_FACTORY_DRAFTS=1, the drafts above are written first,
       replacing any file of the same name. Only for starting over: it
@@ -498,9 +614,7 @@ TEST_CASE ("Write the factory presets", "[.writefactory]")
         if (metadata->name == presets::initName)
             continue;
 
-        PluginProcessor plugin;
-        REQUIRE (plugin.loadPreset (*xml, Identity::factory (metadata->name)));
-        const auto rewritten = plugin.createPresetXml (meta (metadata->name, metadata->author, metadata->comment));
+        const auto rewritten = rewrite (*xml, meta (metadata->name, metadata->author, metadata->comment));
         const auto target = fileFor (dir, metadata->name);
         REQUIRE (presets::writeFile (target, *rewritten));
 

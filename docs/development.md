@@ -52,7 +52,7 @@ Each factory preset was signed off by ear. Change one only on purpose.
 
 1. In the editor, load the preset, tune it, and Save As under the same name, with your author name.
 2. Copy `~/Documents/Wave Rider/Presets/<name>.wrpreset` over `presets/factory/<name>.wrpreset`.
-3. Normalise the files: `WAVE_RIDER_FACTORY_DIR=$PWD/presets/factory ./build/Tests "[.writefactory]"`.
+3. Normalise the files: `WAVE_RIDER_FACTORY_DIR=$PWD/presets/factory ./build/Tests "[.writefactory]"`. Values that load unchanged keep their text, so a second run changes nothing (architecture.md, "Value precision").
 4. Rebuild: the factory presets are compiled in.
 5. Delete the user copy, so the menu doesn't list the name twice.
 
