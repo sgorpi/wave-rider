@@ -97,7 +97,7 @@ jobs:
           echo "Build: **$VARIANT** ($WHY)" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -347,7 +347,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download the installers
         uses: actions/download-artifact@v8
