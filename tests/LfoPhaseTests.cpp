@@ -145,8 +145,8 @@ namespace
         return first;
     }
 
-    constexpr int quarter = 4; // index of "1/4" in params::lfoDivisionChoices()
-    constexpr int sixteenth = 6; // "1/16"
+    const int quarter = params::lfoDivisionChoices().indexOf ("1/4");
+    const int sixteenth = params::lfoDivisionChoices().indexOf ("1/16");
 }
 
 //==============================================================================

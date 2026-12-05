@@ -420,9 +420,10 @@ double ModSources::divisionQuarterNotes (int divisionIndex) noexcept
 {
     // Same order as params::lfoDivisionChoices().
     static constexpr std::array<double, 16> quarterNotes {
-        16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125, // 4 bars .. 1/32
-        3.0, 1.5, 0.75, 0.375, // dotted 1/2 .. 1/16
-        4.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 6.0 // triplet 1/2 .. 1/16
+        16.0, 8.0, 4.0, // 4 bars, 2 bars, 1 bar
+        3.0, 2.0, 1.5, 4.0 / 3.0, 1.0, // 1/2 dotted, 1/2, 1/4 dotted, 1/2 triplet, 1/4
+        0.75, 2.0 / 3.0, 0.5, 0.375, // 1/8 dotted, 1/4 triplet, 1/8, 1/16 dotted
+        1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 // 1/8 triplet, 1/16, 1/16 triplet, 1/32
     };
 
     return quarterNotes[(size_t) juce::jlimit (0, (int) quarterNotes.size() - 1, divisionIndex)];

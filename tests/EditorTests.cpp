@@ -557,7 +557,7 @@ namespace
         {
             const auto file = presets().getChildFile (relative);
             REQUIRE (file.getParentDirectory().createDirectory().wasOk());
-            REQUIRE (file.replaceWithText ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<WaveRiderPreset presetVersion=\"1\" stateVersion=\"1\" name=\""
+            REQUIRE (file.replaceWithText ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<WaveRiderPreset presetVersion=\"1\" stateVersion=\"" + juce::String (PluginProcessor::stateVersion) + "\" name=\""
                                            + file.getFileNameWithoutExtension() + "\" author=\"Test\" comment=\"" + comment + "\"><p id=\"mix\" v=\""
                                            + juce::String (mix) + "\"/></WaveRiderPreset>\n"));
             return file;

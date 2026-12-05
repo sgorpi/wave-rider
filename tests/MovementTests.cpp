@@ -11,6 +11,8 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <dsp/ModSources.h>
 
+#include <map>
+
 using Catch::Approx;
 
 // MIDI note tracking, glide, envelope, LFOs and slot modulation.
@@ -501,24 +503,34 @@ TEST_CASE ("LFO divisions in quarter notes", "[movement][lfo]")
     const auto names = params::lfoDivisionChoices();
     REQUIRE (names.size() == 16);
 
-    const std::array<double, 16> expected {
-        16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125, 3.0, 1.5, 0.75, 0.375, 4.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 6.0
+    const std::map<juce::String, double> expected {
+        { "4 bars", 16.0 }, { "2 bars", 8.0 }, { "1 bar", 4.0 }, { "1/2", 2.0 },
+        { "1/4", 1.0 }, { "1/8", 0.5 }, { "1/16", 0.25 }, { "1/32", 0.125 },
+        { "1/2 dotted", 3.0 }, { "1/4 dotted", 1.5 }, { "1/8 dotted", 0.75 }, { "1/16 dotted", 0.375 },
+        { "1/2 triplet", 4.0 / 3.0 }, { "1/4 triplet", 2.0 / 3.0 }, { "1/8 triplet", 1.0 / 3.0 }, { "1/16 triplet", 1.0 / 6.0 }
     };
+    REQUIRE (expected.size() == 16);
 
     for (int i = 0; i < 16; ++i)
     {
         INFO (names[i]);
-        CHECK (ModSources::divisionQuarterNotes (i) == Approx (expected[(size_t) i]));
+        REQUIRE (expected.contains (names[i]));
+        CHECK (ModSources::divisionQuarterNotes (i) == Approx (expected.at (names[i])));
     }
 
-    CHECK (names[4] == "1/4");
-    CHECK (names[9] == "1/4 dotted");
-    CHECK (names[13] == "1/4 triplet");
+    SECTION ("the list runs from slow to fast")
+    {
+        for (int i = 1; i < 16; ++i)
+        {
+            INFO (names[i - 1] << " before " << names[i]);
+            CHECK (ModSources::divisionQuarterNotes (i) < ModSources::divisionQuarterNotes (i - 1));
+        }
+    }
 
     ModSources::LfoSettings lfo;
     lfo.rateHz = 3.0f;
     lfo.sync = true;
-    lfo.division = 4;
+    lfo.division = names.indexOf ("1/4");
     CHECK (ModSources::lfoRateHz (lfo, 120.0) == Approx (2.0));
     CHECK (ModSources::lfoRateHz (lfo, 0.0) == Approx (3.0)); // no tempo: the Hz rate
     lfo.sync = false;
@@ -532,7 +544,7 @@ TEST_CASE ("A synced LFO at 120 BPM and 1/4 has a period of 0.5 s", "[movement][
     plugin.setPlayHead (&tempo);
 
     setParam (plugin, "lfo1Sync", 1.0f);
-    setParam (plugin, "lfo1Division", 4.0f);
+    setParam (plugin, "lfo1Division", (float) params::lfoDivisionChoices().indexOf ("1/4"));
     setParam (plugin, "lfo1RateHz", 7.0f); // ignored while synced
     setParam (plugin, "slot1Lfo1Depth", 100.0f);
     plugin.prepareToPlay (sampleRate, 16);
@@ -551,12 +563,12 @@ TEST_CASE ("A synced LFO follows the tempo and falls back to Hz without one", "[
     struct Case
     {
         int head; // 0 = none, 1 = a play head without tempo, 2 = 90 BPM
-        float division;
+        const char* division;
         int period;
     };
 
     // 90 BPM: 1/8 dotted = 0.75 quarter notes = 0.5 s; 1/4 triplet = 2/3 of 2/3 s.
-    const auto c = GENERATE (Case { 0, 4.0f, 12000 }, Case { 1, 4.0f, 12000 }, Case { 2, 10.0f, 24000 }, Case { 2, 13.0f, 21333 });
+    const auto c = GENERATE (Case { 0, "1/4", 12000 }, Case { 1, "1/4", 12000 }, Case { 2, "1/8 dotted", 24000 }, Case { 2, "1/4 triplet", 21333 });
     CAPTURE (c.head, c.division);
 
     PluginProcessor plugin;
@@ -565,7 +577,7 @@ TEST_CASE ("A synced LFO follows the tempo and falls back to Hz without one", "[
     plugin.setPlayHead (c.head == 0 ? nullptr : (c.head == 1 ? static_cast<juce::AudioPlayHead*> (&noTempo) : &tempo));
 
     setParam (plugin, "lfo1Sync", 1.0f);
-    setParam (plugin, "lfo1Division", c.division);
+    setParam (plugin, "lfo1Division", (float) params::lfoDivisionChoices().indexOf (c.division));
     setParam (plugin, "lfo1RateHz", 4.0f);
     setParam (plugin, "slot1Lfo1Depth", 100.0f);
     plugin.prepareToPlay (sampleRate, 16);
@@ -761,7 +773,7 @@ TEST_CASE ("With all depths at 0 and Free mode, the sources do not touch the aud
             setParam (plugin, "lfo1Shape", 5.0f);
             setParam (plugin, "lfo2Sync", 1.0f);
             setParam (plugin, "lfo2Shape", 4.0f);
-            setParam (plugin, "lfo2Division", 7.0f);
+            setParam (plugin, "lfo2Division", (float) params::lfoDivisionChoices().indexOf ("1/32"));
             setParam (plugin, "envAttackMs", 1.0f);
             setParam (plugin, "envSustain", 100.0f);
 

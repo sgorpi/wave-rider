@@ -236,10 +236,11 @@ namespace params
 
     juce::StringArray lfoDivisionChoices()
     {
+        // Sorted from slow to fast. The index is saved: append, never reorder
+        // without a state migration (StateMigration.cpp).
         return {
-            "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32",
-            "1/2 dotted", "1/4 dotted", "1/8 dotted", "1/16 dotted",
-            "1/2 triplet", "1/4 triplet", "1/8 triplet", "1/16 triplet"
+            "4 bars", "2 bars", "1 bar", "1/2 dotted", "1/2", "1/4 dotted", "1/2 triplet", "1/4",
+            "1/8 dotted", "1/4 triplet", "1/8", "1/16 dotted", "1/8 triplet", "1/16", "1/16 triplet", "1/32"
         };
     }
 

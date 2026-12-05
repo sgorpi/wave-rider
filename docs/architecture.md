@@ -248,11 +248,27 @@ The time axis is the same on both sides and covers the window, the Lookback and 
 
 ## Plugin state
 
-`getStateInformation` writes the APVTS tree as XML with a `stateVersion` attribute (start at 1). Editor-only properties and the `Randomiser` settings are children of the same tree. The `Editor` child holds `width`, `height`, `scopeFreeze` and `scopeRateHz` (1, 5, 15 or 30; stored in Hz rather than as an index, so adding a rate does not shift saved settings); `source/ui/EditorState.h` has the keys. These keys are saved in sessions, so treat them like parameter IDs.
+`getStateInformation` writes the APVTS tree as XML with a `stateVersion` attribute (see "State versions" below). Editor-only properties and the `Randomiser` settings are children of the same tree. The `Editor` child holds `width`, `height`, `scopeFreeze` and `scopeRateHz` (1, 5, 15 or 30; stored in Hz rather than as an index, so adding a rate does not shift saved settings); `source/ui/EditorState.h` has the keys. These keys are saved in sessions, so treat them like parameter IDs.
 
 The tree also has a `Preset` child (`name`, `source`, `path`, `modified`), with its keys in `source/presets/PresetState.h`. presets.md, "What the session remembers", says what each key means.
 
 The editor listens to the state tree, so a state the host loads while the editor is open updates the scope and random settings as well (the parameter controls follow through their attachments).
+
+### State versions
+
+Sessions and presets store their `stateVersion`. When a version changes what a stored value means, the old values are migrated on load.
+
+- `source/StateMigration.{h,cpp}` holds the current version and one function that brings a map of values (ID → real value) up to it. A session (`setStateInformation`, on the `PARAM` children) and a preset (`presets::parse`) use the same function, so both give the same sound.
+- A state or preset without `stateVersion` counts as version 1.
+- Only the IDs present are migrated. Missing IDs still get their default. The values are clamped to the current ranges after the migration.
+- A version above the current one is loaded as it is, as best effort.
+- Host automation stores normalised values and is not migrated.
+- Raise the version only when a stored value changes meaning (a reordered choice, a new range or unit). Adding a parameter needs no new version. Changes between two releases share one version.
+
+| Version | Released in | Change |
+|---|---|---|
+| 1 | 0.1.0 | First version. |
+| 2 | 0.2.0 | LFO divisions sorted by length. `lfo1Division` and `lfo2Division`, old → new index: 0→0, 1→1, 2→2, 3→4, 4→7, 5→10, 6→13, 7→15, 8→3, 9→5, 10→8, 11→11, 12→6, 13→9, 14→12, 15→14. |
 
 ## Randomiser
 

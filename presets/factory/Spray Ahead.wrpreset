@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<WaveRiderPreset presetVersion="1" stateVersion="1" pluginVersion="0.0.1" name="Spray Ahead"
+<WaveRiderPreset presetVersion="1" stateVersion="2" pluginVersion="0.1.0" name="Spray Ahead"
                  author="Sgorpi" comment="Bright, unstable splatter.">
   <p id="inputGainDb" v="0"/>
   <p id="preFilterHz" v="20000"/>
@@ -10,7 +10,7 @@
   <p id="glideMs" v="20"/>
   <p id="lfo1RateHz" v="1"/>
   <p id="lfo1Sync" v="0"/>
-  <p id="lfo1Division" v="4"/>
+  <p id="lfo1Division" v="7"/>
   <p id="lfo1Shape" v="0"/>
   <p id="lfo1Phase" v="0"/>
   <p id="lfo1Restart" v="0"/>
