@@ -132,7 +132,7 @@ jobs:
           xcode-version: latest-stable
 
       - name: Cache the build
-        uses: mozilla-actions/sccache-action@v0.0.9
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Configure
         run: >-
