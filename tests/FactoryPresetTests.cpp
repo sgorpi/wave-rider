@@ -109,7 +109,7 @@ namespace
                     { "hardClipDb", -6 }, { "outputGainDb", 6 } } },
 
             { "Fold Tide", "Moving foldback.",
-                { { "evalDriveDb", 12 }, { "evalGritType", "Foldback" }, { "evalGrit", 40 }, { "slot1PosMs", 0.5 }, { "slot1Lfo1Depth", 1 },
+                { { "evalDriveDb", 12 }, { "evalGritType", "Foldback" }, { "evalGrit", 10 }, { "slot1PosMs", 0.5 }, { "slot1Lfo1Depth", 1 },
                     { "lfo1RateHz", 0.3 }, { "outputGainDb", -4 } } },
 
             { "Crushed Shell", "Lo-fi.",

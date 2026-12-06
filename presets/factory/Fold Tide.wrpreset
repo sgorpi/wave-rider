@@ -95,7 +95,7 @@
   <p id="peakCompDb" v="0"/>
   <p id="evalDriveDb" v="12"/>
   <p id="evalGritType" v="1"/>
-  <p id="evalGrit" v="40"/>
+  <p id="evalGrit" v="10"/>
   <p id="wetMode" v="0"/>
   <p id="mix" v="100"/>
   <p id="totalDriveDb" v="0"/>
