@@ -165,10 +165,17 @@ namespace params
             group->addChild (makeFloat (id::lfo2Phase, "LFO 2 Phase", linearRange (0.0f, 360.0f), 0.0f, degrees, 1));
             group->addChild (makeChoice (id::lfo2Restart, "LFO 2 Restart", restart, restart.indexOf ("Song")));
 
-            group->addChild (makeFloat (id::envAttackMs, "Env Attack", logRange (0.1f, 5000.0f), 5.0f, "ms", 1));
-            group->addChild (makeFloat (id::envDecayMs, "Env Decay", logRange (1.0f, 5000.0f), 200.0f, "ms", 1));
-            group->addChild (makeFloat (id::envSustain, "Env Sustain", linearRange (0.0f, 100.0f), 50.0f, "%", 1));
-            group->addChild (makeFloat (id::envReleaseMs, "Env Release", logRange (1.0f, 10000.0f), 300.0f, "ms", 1));
+            group->addChild (makeFloat (id::envAttackMs, "Env 1 Attack", logRange (0.1f, 5000.0f), 5.0f, "ms", 1));
+            group->addChild (makeFloat (id::envDecayMs, "Env 1 Decay", logRange (1.0f, 5000.0f), 200.0f, "ms", 1));
+            group->addChild (makeFloat (id::envSustain, "Env 1 Sustain", linearRange (0.0f, 100.0f), 50.0f, "%", 1));
+            group->addChild (makeFloat (id::envReleaseMs, "Env 1 Release", logRange (1.0f, 10000.0f), 300.0f, "ms", 1));
+            group->addChild (makeFloat (id::envCurve, "Env 1 Curve", linearRange (-100.0f, 100.0f), 0.0f, "%", 1));
+
+            group->addChild (makeFloat (id::env2AttackMs, "Env 2 Attack", logRange (0.1f, 5000.0f), 1.0f, "ms", 1));
+            group->addChild (makeFloat (id::env2DecayMs, "Env 2 Decay", logRange (1.0f, 5000.0f), 300.0f, "ms", 1));
+            group->addChild (makeFloat (id::env2Sustain, "Env 2 Sustain", linearRange (0.0f, 100.0f), 0.0f, "%", 1));
+            group->addChild (makeFloat (id::env2ReleaseMs, "Env 2 Release", logRange (1.0f, 10000.0f), 300.0f, "ms", 1));
+            group->addChild (makeFloat (id::env2Curve, "Env 2 Curve", linearRange (-100.0f, 100.0f), 0.0f, "%", 1));
 
             return group;
         }
@@ -188,14 +195,18 @@ namespace params
             group->addChild (makeFloat (slotId (n, slot::injectMs), named ("Inject"), symRange (-20.0f, 50.0f), 0.0f, "ms"));
             group->addChild (makeLevel (slotId (n, slot::gainDb), named ("Level"), -60.0f, 12.0f, 0.0f));
             group->addChild (makeBool (slotId (n, slot::invert), named ("Invert"), false));
+            group->addChild (makeFloat (slotId (n, slot::levelLfo2Depth), named ("Level LFO 2"), linearRange (-100.0f, 100.0f), 0.0f, "%", 1));
+            group->addChild (makeFloat (slotId (n, slot::levelEnv2Depth), named ("Level Env 2"), linearRange (-100.0f, 100.0f), 0.0f, "%", 1));
             group->addChild (makeFloat (slotId (n, slot::ceilingDb), named ("Ceiling"), linearRange (-24.0f, 24.0f), 24.0f, "dB", 1));
             group->addChild (makeChoice (slotId (n, slot::ceilingShape), named ("Ceiling Shape"), ceilingShapeChoices(), 0));
             group->addChild (makeFloat (slotId (n, slot::lfo1Depth), named ("LFO 1"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
             group->addChild (makeFloat (slotId (n, slot::lfo2Depth), named ("LFO 2"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
-            group->addChild (makeFloat (slotId (n, slot::envDepth), named ("Env"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
+            group->addChild (makeFloat (slotId (n, slot::envDepth), named ("Env 1"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
+            group->addChild (makeFloat (slotId (n, slot::env2Depth), named ("Env 2"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
             group->addChild (makeFloat (slotId (n, slot::injectLfo1Depth), named ("Inject LFO 1"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
             group->addChild (makeFloat (slotId (n, slot::injectLfo2Depth), named ("Inject LFO 2"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
-            group->addChild (makeFloat (slotId (n, slot::injectEnvDepth), named ("Inject Env"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
+            group->addChild (makeFloat (slotId (n, slot::injectEnvDepth), named ("Inject Env 1"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
+            group->addChild (makeFloat (slotId (n, slot::injectEnv2Depth), named ("Inject Env 2"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
             group->addChild (makeBool (slotId (n, slot::levelComp), named ("Level Comp"), false));
 
             return group;

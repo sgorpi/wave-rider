@@ -169,7 +169,9 @@ namespace ui
         MessageDialog (const juce::String& title,
             const juce::String& message,
             const juce::String& confirmText,
-            const juce::String& cancelText = {});
+            const juce::String& cancelText = {},
+            int cardWidth = 400,
+            int cardHeight = 150);
 
         std::function<void()> onConfirm;
         std::function<void()> onCancel;

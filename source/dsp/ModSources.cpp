@@ -1,4 +1,4 @@
-/*  Wave Rider — modulation sources: MIDI note stack, envelope, LFOs
+/*  Wave Rider — modulation sources: MIDI note stack, envelopes, LFOs
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -52,21 +52,52 @@ void Envelope::reset() noexcept
 {
     stage = Stage::idle;
     level = 0.0f;
+    phaseKnown = false;
 }
 
-void Envelope::setParameters (float attackMs, float decayMs, float sustainLevel, float releaseMs) noexcept
+double Envelope::curveShape (double t, double k) noexcept
+{
+    if (juce::exactlyEqual (k, 0.0))
+        return t;
+
+    return std::expm1 (-k * t) / std::expm1 (-k);
+}
+
+double Envelope::curvePhase (double y, double k) noexcept
+{
+    if (juce::exactlyEqual (k, 0.0))
+        return y;
+
+    return juce::jlimit (0.0, 1.0, -std::log1p (y * std::expm1 (-k)) / k);
+}
+
+void Envelope::setParameters (float attackMs, float decayMs, float sustainLevel, float releaseMs, float curve) noexcept
 {
     const auto samplesFor = [this] (float ms) { return (float) juce::jmax (1.0, (double) ms * sampleRate / 1000.0); };
 
-    sustain = juce::jlimit (0.0f, 1.0f, sustainLevel);
+    const auto newSustain = juce::jlimit (0.0f, 1.0f, sustainLevel);
+    const auto newExponent = (double) juce::jlimit (-1.0f, 1.0f, curve) * maxCurveExponent;
+
+    // The running segment changes shape or end: find the phase again from
+    // the level, so the output does not jump.
+    if (! juce::exactlyEqual (newSustain, sustain) || ! juce::exactlyEqual (newExponent, curveExponent))
+        phaseKnown = false;
+
+    sustain = newSustain;
+    curveExponent = newExponent;
     attackStep = 1.0f / samplesFor (attackMs);
     decayStep = (1.0f - sustain) / samplesFor (decayMs);
     releaseSamples = samplesFor (releaseMs);
+
+    attackPhaseStep = 1.0 / (double) samplesFor (attackMs);
+    decayPhaseStep = 1.0 / (double) samplesFor (decayMs);
+    releasePhaseStep = 1.0 / (double) releaseSamples;
 }
 
 void Envelope::noteOn() noexcept
 {
     stage = Stage::attack;
+    phaseKnown = false;
 }
 
 void Envelope::noteOff() noexcept
@@ -76,10 +107,71 @@ void Envelope::noteOff() noexcept
 
     releaseFrom = level;
     stage = level > 0.0f ? Stage::release : Stage::idle;
+    phase = 0.0;
+    phaseKnown = true;
+}
+
+float Envelope::advanceCurved() noexcept
+{
+    // Every segment runs from `from` to `to`.
+    double from = 0.0, to = 1.0, step = attackPhaseStep;
+
+    if (stage == Stage::decay)
+    {
+        from = 1.0;
+        to = (double) sustain;
+        step = decayPhaseStep;
+    }
+    else if (stage == Stage::release)
+    {
+        from = (double) releaseFrom;
+        to = 0.0;
+        step = releasePhaseStep;
+    }
+
+    const double span = to - from;
+
+    if (! phaseKnown)
+    {
+        // Past the end (a raised sustain during the decay) ends the segment,
+        // as in the linear envelope.
+        const double y = juce::exactlyEqual (span, 0.0) ? 1.0 : ((double) level - from) / span;
+        phase = curvePhase (juce::jlimit (0.0, 1.0, y), curveExponent);
+        phaseKnown = true;
+    }
+
+    phase += step;
+
+    if (phase < 1.0)
+    {
+        level = (float) (from + span * curveShape (phase, curveExponent));
+        return level;
+    }
+
+    level = (float) to;
+    phase = 0.0;
+
+    if (stage == Stage::attack)
+        stage = Stage::decay;
+    else if (stage == Stage::decay)
+        stage = Stage::sustain;
+    else
+        stage = Stage::idle;
+
+    return level;
 }
 
 float Envelope::advance() noexcept
 {
+    const bool segment = stage == Stage::attack || stage == Stage::decay || stage == Stage::release;
+
+    if (segment && ! juce::exactlyEqual (curveExponent, 0.0))
+        return advanceCurved();
+
+    // The linear envelope moves the level itself; a later curve finds its
+    // phase from there.
+    phaseKnown = false;
+
     switch (stage)
     {
         case Stage::idle:
@@ -245,7 +337,9 @@ float Lfo::advance() noexcept
 void ModSources::prepare (double newSampleRate) noexcept
 {
     sampleRate = newSampleRate;
-    envelope.prepare (sampleRate);
+
+    for (auto& envelope : envelopes)
+        envelope.prepare (sampleRate);
 
     for (size_t n = 0; n < lfos.size(); ++n)
         lfos[n].prepare (sampleRate, (juce::int64) (0x5eed + n));
@@ -256,7 +350,9 @@ void ModSources::prepare (double newSampleRate) noexcept
 void ModSources::reset() noexcept
 {
     notes.clear();
-    envelope.reset();
+
+    for (auto& envelope : envelopes)
+        envelope.reset();
 
     for (auto& lfo : lfos)
         lfo.reset();
@@ -283,7 +379,11 @@ void ModSources::setSettings (const Settings& s) noexcept
 {
     glideCoefficient = s.glideMs > 0.0f ? std::exp (-1000.0 / ((double) s.glideMs * sampleRate)) : 0.0;
 
-    envelope.setParameters (s.attackMs, s.decayMs, s.sustainPercent / 100.0f, s.releaseMs);
+    for (size_t n = 0; n < envelopes.size(); ++n)
+    {
+        const auto& e = s.envelopes[n];
+        envelopes[n].setParameters (e.attackMs, e.decayMs, e.sustainPercent / 100.0f, e.releaseMs, e.curvePercent / 100.0f);
+    }
 
     for (size_t n = 0; n < lfos.size(); ++n)
     {
@@ -368,7 +468,10 @@ void ModSources::noteOn (int note) noexcept
 
     notes.noteOn (note);
     trackTopNote();
-    envelope.noteOn();
+    ++noteOnCount;
+
+    for (auto& envelope : envelopes)
+        envelope.noteOn();
 
     for (size_t n = 0; n < lfos.size(); ++n)
         if (restartModes[n] == everyNote || (restartModes[n] == firstNote && first))
@@ -381,7 +484,10 @@ void ModSources::noteOff (int note) noexcept
         return;
 
     if (notes.isEmpty())
-        envelope.noteOff();
+    {
+        for (auto& envelope : envelopes)
+            envelope.noteOff();
+    }
     else
         trackTopNote();
 }
@@ -389,7 +495,9 @@ void ModSources::noteOff (int note) noexcept
 void ModSources::allNotesOff() noexcept
 {
     notes.clear();
-    envelope.noteOff();
+
+    for (auto& envelope : envelopes)
+        envelope.noteOff();
 }
 
 void ModSources::trackTopNote() noexcept
@@ -403,7 +511,8 @@ ModSources::Values ModSources::advance() noexcept
     period = periodTarget + glideCoefficient * (period - periodTarget);
 
     values.periodSamples = period * sampleRate;
-    values.env = envelope.advance();
+    for (size_t n = 0; n < envelopes.size(); ++n)
+        values.env[n] = envelopes[n].advance();
 
     for (size_t n = 0; n < lfos.size(); ++n)
         values.lfo[n] = lfos[n].advance();

@@ -6,7 +6,7 @@ How it is built is in architecture.md, "Presets".
 
 ## What a preset holds
 
-- **Every parameter except `bypass`**: 102 of the 103 in parameters.md. That includes `lookback` (a preset with negative inject offsets needs it), `inputGainDb`, `outputGainDb` and `mix` (the preset designer sets the level to make up for drive). There are no per-parameter locks.
+- **Every parameter except `bypass`**: 124 of the 125 in parameters.md. That includes `lookback` (a preset with negative inject offsets needs it), `inputGainDb`, `outputGainDb` and `mix` (the preset designer sets the level to make up for drive). There are no per-parameter locks.
 - **Not** the `Editor` child (size, scope rate, freeze) or the `Randomiser` child (amount, ticked groups and slots). Those are the workspace, not the sound.
 - **Metadata**: name, author, comment, the plugin version that wrote it, and the `stateVersion`.
 
@@ -29,7 +29,7 @@ One preset per file, extension **`.wrpreset`**, as readable UTF-8 XML so people 
 
 - The root tag is `WaveRiderPreset`. `presetVersion` is the version of this file format (starts at 1). `stateVersion` is the processor's `stateVersion`, and `pluginVersion` is `VERSION` from CMake.
 - There is one `<p>` per parameter: `id` is the parameter ID, and `v` is the value in **real units** (what `getRawParameterValue` returns), not normalised 0–1. A range that grows later then still gives the same sound. A choice is stored as its index and a bool as 0 or 1. Values are written as the shortest decimal that gives the parameter the same value (`2`, not `1.9999999`), with a `.` whatever the locale.
-- `comment` may be empty. Writing always produces all 102 `<p>` lines, in the order of `createParameterLayout()`.
+- `comment` may be empty. Writing always produces all 124 `<p>` lines, in the order of `createParameterLayout()`.
 
 ### Loading rules
 

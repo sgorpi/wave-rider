@@ -8,7 +8,7 @@ Parameter IDs referenced here are defined in [parameters.md](parameters.md).
 In → Input Gain ─┬─────────────────────────────── dry ──→ Delay(L) ─────────┐
                  └→ Pre-filter LP → PolyFit ─→ 4 × [Evaluate → Level comp    │
                                                 → Ceiling                    │
-                                                → Level/Invert               │
+                                                → Level/Invert × level mod   │
                                                 → Inject delay, read at L + q]│
    sum of the 4 slots → Peak comp → Eval Shaper                              │
                       → Wet Mode (Normal | wet − dry) ←──────────────────────┤
@@ -21,6 +21,8 @@ In → Input Gain ─┬──────────────────�
 The pre-filter is a 12 dB/oct state-variable low-pass; see "Pre-filter" below. Peak comp acts on the sum of the slots, before the Eval Shaper, so it does not touch the dry signal, which has no peak to cut.
 
 Mix is computed as `dry × (1 − mix) + wet × mix`, which is exact at both ends.
+
+The level modulation (`slotNLevelLfo2Depth`, `slotNLevelEnv2Depth`) is a factor of 0 .. 1 multiplied in with Level and Invert, after the Ceiling: a VCA that does not change the ceiling's distortion. See "Modulation sources".
 
 Channels: mono and stereo. Each channel has its own fit, dry delay and four inject delays; all parameters and modulation sources are shared, so both channels read at the same positions.
 
@@ -95,26 +97,38 @@ One set for the whole plugin, advanced once per sample.
 
 - **Note**: held notes sit in a stack of 16, last-note priority; a seventeenth note drops the oldest. Any MIDI channel. The tracked note is the top of the stack and keeps its value when the stack empties. It is stored as a period in seconds, so it survives a sample-rate change, and starts at 220 Hz. Pitch bend is ignored.
 - **Glide**: a one-pole smoother on the period with time constant `glideMs`; at 0 ms the period jumps.
-- **Envelope**: linear ADSR. Every note-on restarts the attack from the current level, so a retrigger does not jump. The release starts when the stack empties (or on All Notes Off, CC 123, and All Sound Off, CC 120) and always takes the full release time from wherever the level is. A moved Sustain control is followed at 20 ms per full scale.
+- **Envelopes**: two ADSRs with the same trigger. Every note-on restarts both attacks from the current level, so a retrigger does not jump. The release starts when the stack empties (or on All Notes Off, CC 123, and All Sound Off, CC 120) and always takes the full release time from wherever the level is. A moved Sustain control is followed at 20 ms per full scale. Only MIDI triggers them.
+- **Envelope curves**: each of attack, decay and release runs a phase `t` from 0 to 1 at a constant rate (one over the segment's time) and outputs `from + (to − from) · s(t)`, with `s(t) = (1 − e^(−k t)) / (1 − e^(−k))` and `k = 6 × curve` (`Envelope::maxCurveExponent`). The attack runs from 0 to 1, the decay from 1 to the sustain, the release from the level at the note-off to 0. When the phase is not known (a retrigger, or a changed Curve or Sustain during a segment) it is found again by inverting `s` at the current level, `t = −ln (1 − y (1 − e^(−k))) / k`, so the output continues from where it is. At curve 0 the envelope runs the linear code of 0.1.0 unchanged, so it is bit-identical. The phase is a double, so even a 5 s segment at the flat end of a steep curve keeps its timing.
 - **LFOs**: the rate, synced, is `bpm / (60 × quarter notes of the division)`, and a bar counts as four quarter notes whatever the host's time signature. Without a host tempo the Hz rate is used. The phase follows the host transport (see "LFO phase and the transport" below), and `lfoNPhase` is added on top. The output passes a slew limit of one full swing (2.0) per millisecond: Sine and Triangle are slower than that at every rate and pass unchanged, while the jumps of Square, the saws, Sample & Hold and a shape change become 1 ms ramps instead of clicks in the position. Sample & Hold draws a new value at each new cycle (see below).
 
 A slot's position is
 
 ```
-modulation = lfo1 × depth1 + lfo2 × depth2 + env × depthEnv        (depths as −1 .. +1)
+modulation = env1 × depthEnv1 + env2 × depthEnv2 + lfo1 × depth1 + lfo2 × depth2   (depths as −1 .. +1)
 Free:  p = posMs + modulation × 25 ms
 Note:  p = (posCycles + modulation × 2) × period
 ```
 
-A slot's inject offset uses the same sources with its own three depths:
+A slot's inject offset uses the same sources with its own four depths:
 
 ```
-injectModulation = lfo1 × injDepth1 + lfo2 × injDepth2 + env × injDepthEnv   (depths as −1 .. +1)
+injectModulation = env1 × injDepthEnv1 + env2 × injDepthEnv2 + lfo1 × injDepth1 + lfo2 × injDepth2
 base = slotNInjectMs, or p with Link on (glided over 20 ms)
 q = base + injectModulation × 20 ms                                          (both modes)
 ```
 
-`q` is left unclamped in the slot's frame; the processor limits it to `−L .. +50 ms`. With all three inject depths at 0, `q` is exactly the base.
+`q` is left unclamped in the slot's frame; the processor limits it to `−L .. +50 ms`. With all four inject depths at 0, `q` is exactly the base. A depth at 0 adds exactly `+0.0`, so a new source with its depth at 0 leaves the sum bit-identical.
+
+A slot's level modulation (`EvalSlot::levelModulation`), with the depths `dL` (LFO 2) and `dE` (env 2) as −1 .. +1:
+
+```
+g_lfo = 1 − |dL| · (1 − sign(dL) · lfo2) / 2
+g_env = 1 − dE · (1 − env2)   for dE > 0     (opens)
+        1 − |dE| · env2        for dE < 0     (ducks)
+g     = g_lfo · g_env, in 0 .. 1; exactly 1 with both depths at 0
+```
+
+`g` goes into the slot's frame as `levelMod`, next to the gain (Level × on fade × polarity), and both multiply the ceiled value. It is kept apart from the gain so that a slot ducked to silence still counts as on, for the scope and for the preset load's formed check.
 
 A mode change crossfades between the two results over 20 ms. The final position is not limited: at full depths it can be far outside the window, where the fit is extreme and the ±16 clamp on the slot value takes over (see Safety).
 
@@ -198,8 +212,8 @@ What follows from this:
 
 Per sample:
 - Input gain, pre-filter (and its coefficients, while the cutoff moves), `PolyFit::update`.
-- LFO phase, envelope, glide of the note period.
-- Smoothed slot positions, inject offsets and gains; Level comp; evaluation and injection.
+- LFO phase, both envelopes, glide of the note period.
+- Smoothed slot positions, inject offsets, gains and level modulation; Level comp; evaluation and injection.
 - Peak comp: the cut every sample, its frequency and Q every 32 samples.
 - Shapers, mix, hard clip, output gain, safety ceiling.
 - Crossfades (degree, window, wet mode, hard clip, bypass).
@@ -224,8 +238,8 @@ Per channel:
 - Pre-filter state; Peak comp state (two doubles).
 
 Shared:
-- `juce::SmoothedValue` per continuous parameter (17 per slot, about 12 global).
-- 2 LFO phases (unwrapped) with their phase-offset smoothers and the last transport time for jump detection, 1 ADSR, held-note stack (16 entries, fixed array), smoothed note period.
+- `juce::SmoothedValue` per continuous parameter (21 per slot, about 12 global).
+- 2 LFO phases (unwrapped) with their phase-offset smoothers and the last transport time for jump detection, 2 ADSRs, held-note stack (16 entries, fixed array), smoothed note period, a note-on counter.
 - Scope snapshot buffers.
 - The inject kernel table, 513 × 16 floats, built in the processor's constructor.
 
@@ -298,6 +312,16 @@ The snapshot is a fixed-size struct (150 ms at 192 kHz; at higher rates the scop
 The scope puts the fit's newest sample in the middle. Left of it is the input the fit has seen; right of it, in a lighter tint, the input that came after it. A slot's value placed at inject offset `q` is mixed with the dry sample of input time `n + q` (with any Lookback, both are delayed by the same `L`), so the inject marker sits over the input sample its value lands on. The picture is 50 ms behind the audio, which does not show at these redraw rates.
 
 The time axis is the same on both sides and covers the window, the Lookback and every audible slot's read and inject position, up to 50 ms. It widens at once and narrows with a time constant of 0.25 s, so moving positions do not make it jump at any redraw rate; the vertical scale follows the input's peak the same way.
+
+## Note light (audio → editor)
+
+`ModSources` counts every note-on. At the end of each block the processor copies the count into an atomic (`getNoteOnCount`). The editor's note light polls it 30 times per second and stays lit for 100 ms after it changes, so even a short note shows. Both envelopes share the trigger, so one light covers them.
+
+## MIDI routing hint
+
+Live, Logic and FL Studio make it hard to send notes to an audio effect. The first time the editor opens in one of them, it shows an overlay with that host's routing steps (`source/ui/RoutingHint.{h,cpp}`). The host comes from `juce::PluginHostType`. "Got it" (or Escape) stores a flag for that host in `Wave Rider.settings`, a `juce::PropertiesFile` in the user's application data folder: `~/.config/Wave Rider` on Linux, `~/Library/Application Support/Wave Rider` on macOS (inside its container for the AUv3, so a sandboxed AUv3 asks once on its own), `%APPDATA%\Wave Rider` on Windows. The flag is per machine and user, not in the session. Other hosts never open the file.
+
+The host and the flags are behind `routingHint::Services`; the tests fake both.
 
 ## Plugin state
 
@@ -482,10 +506,12 @@ source/
   ui/SlotStrip.{h,cpp}        one slot's controls
   ui/Sections.{h,cpp}         header, scope, global, tone and modulation sections
   ui/RandomSection.{h,cpp}    the Randomiser's controls
-  ui/MainPanel.{h,cpp}        everything, laid out at 1240 × 800
+  ui/MainPanel.{h,cpp}        everything, laid out at 1400 × 890
   ui/EditorState.h            keys of the editor's settings in the state
   ui/PresetBar.{h,cpp}        the preset row at the top of the Global section
   ui/PresetDialogs.{h,cpp}    Save As, Rename and confirm overlays
+  ui/NoteLight.{h,cpp}        the light that flashes on a note-on
+  ui/RoutingHint.{h,cpp}      the one-time MIDI routing hint per host
   presets/PresetState.h       keys of the Preset child in the state
   presets/PresetFile.{h,cpp}  .wrpreset write/parse (no file system)
   presets/PresetLibrary.{h,cpp} factory + user presets, order, file operations

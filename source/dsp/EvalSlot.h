@@ -27,6 +27,9 @@
     the same sources with their own depths, where 100 % is 20 ms in both
     modes. It is not limited here either; the processor limits it.
 
+    Level modulation (LFO 2 and envelope 2) only turns the slot down, after
+    the ceiling, like a VCA after Level. See levelModulation().
+
     Level comp scales the fit's value by levelCompensation(), which turns
     the slot down as its base position (without modulation) moves outside
     the window, where the fit gains level. It acts before the ceiling.
@@ -74,6 +77,7 @@ public:
         double positionSamples = 0.0; // relative to the newest input sample
         double injectSamples = 0.0; // where the value lands, relative to now; the processor limits it
         float gain = 0.0f; // level, on/off fade and polarity in one factor
+        float levelMod = 1.0f; // the level modulation, 0 .. 1
         double ceiling = valueLimit; // T, as a gain
         double logAmount = 0.0; // 0 = Hard, 1 = Log
         double levelCompAmount = 0.0; // 0 = off, 1 = on
@@ -101,13 +105,17 @@ public:
         float lfo1DepthPercent = 0.0f;
         float lfo2DepthPercent = 0.0f;
         float envDepthPercent = 0.0f;
+        float env2DepthPercent = 0.0f;
         float injectMs = 0.0f;
         float injectLfo1DepthPercent = 0.0f;
         float injectLfo2DepthPercent = 0.0f;
         float injectEnvDepthPercent = 0.0f;
+        float injectEnv2DepthPercent = 0.0f;
         bool injectLink = false; // inject offset follows the position
         float gainDb = 0.0f;
         bool invert = false;
+        float levelLfo2DepthPercent = 0.0f;
+        float levelEnv2DepthPercent = 0.0f;
         float ceilingDb = ceilingTopDb;
         bool logCeiling = false; // Ceiling Shape Log instead of Hard
         bool levelComp = false;
@@ -202,6 +210,31 @@ public:
         return 1.0 + frame.levelCompAmount * (gain - 1.0);
     }
 
+    /** The gain of the level modulation, 0 .. 1, for depths of -1 .. +1.
+
+        LFO: 1 - |d| (1 - sign (d) lfo) / 2. At +100 % the slot follows the
+        LFO from silence (at -1) to full level (at +1); a negative depth
+        flips the phase, so two slots at ±100 % sum to a constant level.
+
+        Envelope: with d > 0 the envelope opens the slot, 1 - d (1 - env);
+        with d < 0 it ducks it, 1 - |d| env.
+
+        The two multiply. Both depths at 0 give exactly 1. */
+    static float levelModulation (double lfoDepth, double envDepth, float lfo, float env) noexcept
+    {
+        double gain = 1.0;
+
+        if (! juce::exactlyEqual (lfoDepth, 0.0))
+            gain *= 1.0 - std::abs (lfoDepth) * (1.0 - (lfoDepth > 0.0 ? 1.0 : -1.0) * (double) lfo) * 0.5;
+
+        if (envDepth > 0.0)
+            gain *= 1.0 - envDepth * (1.0 - (double) env);
+        else if (envDepth < 0.0)
+            gain *= 1.0 + envDepth * (double) env;
+
+        return (float) juce::jlimit (0.0, 1.0, gain);
+    }
+
     /** The ceiling's two shapes, for a finite value and T > 0. */
     static double hardCeiling (double value, double ceiling) noexcept
     {
@@ -214,7 +247,7 @@ public:
     }
 
     /** Applies Level comp and the ceiling to a finite value from read(),
-        limits it and applies the frame's gain. */
+        limits it and applies the frame's gain and level modulation. */
     static float scale (double value, const Frame& frame) noexcept
     {
         // Exact while Level comp is off: levelComp is then 1.
@@ -225,7 +258,8 @@ public:
         if (frame.logAmount > 0.0)
             shaped += frame.logAmount * (logCeiling (compensated, frame.ceiling) - shaped);
 
-        return (float) juce::jlimit (-valueLimit, valueLimit, shaped) * frame.gain;
+        // Exact while the level modulation is off: levelMod is then 1.
+        return (float) juce::jlimit (-valueLimit, valueLimit, shaped) * frame.gain * frame.levelMod;
     }
 
 private:
@@ -235,10 +269,12 @@ private:
     juce::SmoothedValue<double> cycles; // the Note base
     juce::SmoothedValue<double> noteAmount; // 0 = Free, 1 = Note
     std::array<juce::SmoothedValue<double>, ModSources::numLfos> lfoDepth; // -1 .. +1
-    juce::SmoothedValue<double> envDepth; // -1 .. +1
+    std::array<juce::SmoothedValue<double>, ModSources::numEnvelopes> envDepth; // -1 .. +1
     juce::SmoothedValue<double> inject; // samples, the unlinked offset
     std::array<juce::SmoothedValue<double>, ModSources::numLfos> injectLfoDepth; // -1 .. +1
-    juce::SmoothedValue<double> injectEnvDepth; // -1 .. +1
+    std::array<juce::SmoothedValue<double>, ModSources::numEnvelopes> injectEnvDepth; // -1 .. +1
+    juce::SmoothedValue<double> levelLfoDepth; // -1 .. +1, LFO 2
+    juce::SmoothedValue<double> levelEnvDepth; // -1 .. +1, envelope 2
     juce::SmoothedValue<double> linkAmount; // 0 = own offset, 1 = follows the position
     juce::SmoothedValue<float> level; // linear
     juce::SmoothedValue<float> onAmount; // 0 .. 1

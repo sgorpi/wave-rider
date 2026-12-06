@@ -57,7 +57,7 @@ Each factory preset was signed off by ear. Change one only on purpose.
 4. Rebuild: the factory presets are compiled in.
 5. Delete the user copy, so the menu doesn't list the name twice.
 
-To add a preset, do the same with a new name and raise `factoryPresetCount` in `tests/FactoryPresetTests.cpp`. The new file must pass the `[factory]` tests: all 102 IDs, an author, a comment, a unique name, and finite output below the safety clip on full-scale noise and on a sweep.
+To add a preset, do the same with a new name and raise `factoryPresetCount` in `tests/FactoryPresetTests.cpp`. The new file must pass the `[factory]` tests: all 124 IDs, an author, a comment, a unique name, and finite output below the safety clip on full-scale noise and on a sweep.
 
 ### Adding a parameter
 
@@ -164,7 +164,7 @@ Commit the new public key, so the README's verify step and the release job use i
 
 Nobody has run Wave Rider on a Mac yet. Before macOS counts as supported, check a CI build on a real Mac:
 
-- The pkg installs; the AU passes `auval -v aufx Wvrd Sgor`; VST3, AU, CLAP and Standalone load in a host and make sound.
+- The pkg installs; the AU passes `auval -v aumf Wvrd Sgor`; VST3, AU, CLAP and Standalone load in a host and make sound.
 - The preset menu shows user presets saved from another format, and Import, Export and Show preset folder work.
 
 For the AUv3 (when it returns, see [roadmap.md](roadmap.md)): build with `-G Xcode` (architecture.md, "macOS sandbox (AUv3)"), then:

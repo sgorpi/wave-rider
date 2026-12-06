@@ -32,10 +32,16 @@ PluginProcessor::PluginProcessor()
         apvts.getRawParameterValue (params::id::lfo2Shape),
         apvts.getRawParameterValue (params::id::lfo2Phase),
         apvts.getRawParameterValue (params::id::lfo2Restart) };
-    envAttackMs = apvts.getRawParameterValue (params::id::envAttackMs);
-    envDecayMs = apvts.getRawParameterValue (params::id::envDecayMs);
-    envSustain = apvts.getRawParameterValue (params::id::envSustain);
-    envReleaseMs = apvts.getRawParameterValue (params::id::envReleaseMs);
+    envelopeParams[0] = { apvts.getRawParameterValue (params::id::envAttackMs),
+        apvts.getRawParameterValue (params::id::envDecayMs),
+        apvts.getRawParameterValue (params::id::envSustain),
+        apvts.getRawParameterValue (params::id::envReleaseMs),
+        apvts.getRawParameterValue (params::id::envCurve) };
+    envelopeParams[1] = { apvts.getRawParameterValue (params::id::env2AttackMs),
+        apvts.getRawParameterValue (params::id::env2DecayMs),
+        apvts.getRawParameterValue (params::id::env2Sustain),
+        apvts.getRawParameterValue (params::id::env2ReleaseMs),
+        apvts.getRawParameterValue (params::id::env2Curve) };
 
     for (int n = 1; n <= params::numSlots; ++n)
     {
@@ -47,13 +53,17 @@ PluginProcessor::PluginProcessor()
         p.lfo1Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::lfo1Depth));
         p.lfo2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::lfo2Depth));
         p.envDepth = apvts.getRawParameterValue (params::slotId (n, params::slot::envDepth));
+        p.env2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::env2Depth));
         p.injectLfo1Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::injectLfo1Depth));
         p.injectLfo2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::injectLfo2Depth));
         p.injectEnvDepth = apvts.getRawParameterValue (params::slotId (n, params::slot::injectEnvDepth));
+        p.injectEnv2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::injectEnv2Depth));
         p.injectLink = apvts.getRawParameterValue (params::slotId (n, params::slot::injectLink));
         p.injectMs = apvts.getRawParameterValue (params::slotId (n, params::slot::injectMs));
         p.gainDb = apvts.getRawParameterValue (params::slotId (n, params::slot::gainDb));
         p.invert = apvts.getRawParameterValue (params::slotId (n, params::slot::invert));
+        p.levelLfo2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::levelLfo2Depth));
+        p.levelEnv2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::levelEnv2Depth));
         p.ceilingDb = apvts.getRawParameterValue (params::slotId (n, params::slot::ceilingDb));
         p.ceilingShape = apvts.getRawParameterValue (params::slotId (n, params::slot::ceilingShape));
         p.levelComp = apvts.getRawParameterValue (params::slotId (n, params::slot::levelComp));
@@ -335,11 +345,13 @@ void PluginProcessor::updateTargets (const ModSources::Transport& transport) noe
 
     ModSources::Settings mod;
     mod.glideMs = glideMs->load();
-    mod.attackMs = envAttackMs->load();
-    mod.decayMs = envDecayMs->load();
-    mod.sustainPercent = envSustain->load();
-    mod.releaseMs = envReleaseMs->load();
     mod.transport = transport;
+
+    for (size_t n = 0; n < envelopeParams.size(); ++n)
+    {
+        const auto& p = envelopeParams[n];
+        mod.envelopes[n] = { p.attackMs->load(), p.decayMs->load(), p.sustain->load(), p.releaseMs->load(), p.curve->load() };
+    }
 
     for (size_t n = 0; n < lfoParams.size(); ++n)
     {
@@ -366,13 +378,17 @@ void PluginProcessor::updateTargets (const ModSources::Transport& transport) noe
         targets.lfo1DepthPercent = p.lfo1Depth->load();
         targets.lfo2DepthPercent = p.lfo2Depth->load();
         targets.envDepthPercent = p.envDepth->load();
+        targets.env2DepthPercent = p.env2Depth->load();
         targets.injectLfo1DepthPercent = p.injectLfo1Depth->load();
         targets.injectLfo2DepthPercent = p.injectLfo2Depth->load();
         targets.injectEnvDepthPercent = p.injectEnvDepth->load();
+        targets.injectEnv2DepthPercent = p.injectEnv2Depth->load();
         targets.injectMs = p.injectMs->load();
         targets.injectLink = p.injectLink->load() >= 0.5f;
         targets.gainDb = p.gainDb->load();
         targets.invert = p.invert->load() >= 0.5f;
+        targets.levelLfo2DepthPercent = p.levelLfo2Depth->load();
+        targets.levelEnv2DepthPercent = p.levelEnv2Depth->load();
         targets.ceilingDb = p.ceilingDb->load();
         targets.logCeiling = p.ceilingShape->load() >= 0.5f;
         targets.levelComp = p.levelComp->load() >= 0.5f;
@@ -565,6 +581,8 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     }
 
     processSamples (data, numChannels, done, numSamples);
+
+    noteOnCount.store (modSources.getNoteOnCount(), std::memory_order_relaxed);
 }
 
 void PluginProcessor::advanceScope() noexcept

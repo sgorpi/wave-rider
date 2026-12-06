@@ -27,13 +27,17 @@ namespace ui
           cycles (apvts, sid (slotNumber, params::slot::posCycles), "Cycles"),
           lfo1 (apvts, sid (slotNumber, params::slot::lfo1Depth), "LFO 1"),
           lfo2 (apvts, sid (slotNumber, params::slot::lfo2Depth), "LFO 2"),
-          env (apvts, sid (slotNumber, params::slot::envDepth), "Env"),
+          env (apvts, sid (slotNumber, params::slot::envDepth), "Env 1"),
+          env2 (apvts, sid (slotNumber, params::slot::env2Depth), "Env 2"),
           inject (apvts, sid (slotNumber, params::slot::injectMs), "Inject"),
           link (apvts, sid (slotNumber, params::slot::injectLink), "Link"),
           injectLfo1 (apvts, sid (slotNumber, params::slot::injectLfo1Depth), "LFO 1"),
           injectLfo2 (apvts, sid (slotNumber, params::slot::injectLfo2Depth), "LFO 2"),
-          injectEnv (apvts, sid (slotNumber, params::slot::injectEnvDepth), "Env"),
+          injectEnv (apvts, sid (slotNumber, params::slot::injectEnvDepth), "Env 1"),
+          injectEnv2 (apvts, sid (slotNumber, params::slot::injectEnv2Depth), "Env 2"),
           level (apvts, sid (slotNumber, params::slot::gainDb), "Level"),
+          levelLfo2 (apvts, sid (slotNumber, params::slot::levelLfo2Depth), "LFO 2"),
+          levelEnv2 (apvts, sid (slotNumber, params::slot::levelEnv2Depth), "Env 2"),
           ceiling (apvts, sid (slotNumber, params::slot::ceilingDb), "Ceiling"),
           ceilingShape (apvts, sid (slotNumber, params::slot::ceilingShape), "Shape"),
           invert (apvts, sid (slotNumber, params::slot::invert), "Invert"),
@@ -47,9 +51,11 @@ namespace ui
         ceilingShape.setLabelHeight (0);
         ceilingShape.getBox().setTooltip ("Ceiling shape: Hard clips the slot's value at the ceiling; Log bends it above the ceiling, so extreme values keep their motion.");
         link.setTooltip ("Link: the inject offset follows the read position, so a prediction lands where the real sample would be.");
+        levelLfo2.getSlider().setTooltip ("Level LFO 2: LFO 2 turns the slot down. At +100 % it runs from silence to full level; a negative depth flips the phase, so two slots at +100 % and -100 % take turns.");
+        levelEnv2.getSlider().setTooltip ("Level Env 2: positive, envelope 2 opens the slot (silent until a note comes); negative, it ducks the slot.");
         levelComp.setTooltip ("Level comp: turns the slot down as its position moves beyond the newest sample, so a prediction is about as loud as the newest sample. It never turns the slot up.");
 
-        for (auto* c : std::initializer_list<juce::Component*> { &on, &mode, &position, &cycles, &lfo1, &lfo2, &env, &inject, &link, &injectLfo1, &injectLfo2, &injectEnv, &level, &ceiling, &ceilingShape, &invert, &levelComp })
+        for (auto* c : std::initializer_list<juce::Component*> { &on, &mode, &position, &cycles, &lfo1, &lfo2, &env, &env2, &inject, &link, &injectLfo1, &injectLfo2, &injectEnv, &injectEnv2, &level, &levelLfo2, &levelEnv2, &ceiling, &ceilingShape, &invert, &levelComp })
             addAndMakeVisible (c);
 
         // The watchers ran before the controls were visible; run them again.
@@ -87,6 +93,7 @@ namespace ui
         drawCaption (g, readCaption, "READ", captionColour);
         drawCaption (g, injectCaption, "INJECT", captionColour);
         drawCaption (g, outputCaption, "OUTPUT", captionColour);
+        drawCaption (g, ceilingCaption, "CEILING", captionColour);
     }
 
     void SlotStrip::resized()
@@ -100,9 +107,12 @@ namespace ui
 
         constexpr int captionHeight = 16;
         constexpr int rowHeight = 70;
-        const auto bigWidth = juce::roundToInt (area.getWidth() * 0.34);
+        constexpr int numSmall = 4;
+        const auto bigWidth = juce::roundToInt (area.getWidth() * 0.28);
+        const auto smallWidth = (area.getWidth() - bigWidth) / numSmall;
 
-        const auto layoutRow = [&] (juce::Rectangle<int>& caption, juce::Component& big, juce::Component* bigAlt, std::array<Knob*, 3> small) {
+        // A big knob, then up to four small ones; returns what is left of the row.
+        const auto layoutRow = [&] (juce::Rectangle<int>& caption, juce::Component& big, juce::Component* bigAlt, std::initializer_list<Knob*> small) {
             caption = area.removeFromTop (captionHeight);
             auto row = area.removeFromTop (rowHeight);
             const auto bigArea = row.removeFromLeft (bigWidth);
@@ -111,33 +121,36 @@ namespace ui
             if (bigAlt != nullptr)
                 bigAlt->setBounds (bigArea);
 
-            const auto smallWidth = row.getWidth() / 3;
-
             for (auto* knob : small)
                 knob->setBounds (row.removeFromLeft (smallWidth).withTrimmedTop (8));
+
+            return row;
+        };
+
+        // A switch at the end of a caption.
+        const auto captionButton = [] (juce::Rectangle<int>& caption, juce::Component& button, int width) {
+            button.setBounds (caption.withTrimmedLeft (caption.getWidth() - width).withSizeKeepingCentre (width, 15));
+            caption = caption.withTrimmedRight (width + 6);
         };
 
         area.removeFromTop (2);
-        layoutRow (readCaption, position, &cycles, { &lfo1, &lfo2, &env });
+        layoutRow (readCaption, position, &cycles, { &lfo1, &lfo2, &env, &env2 });
         area.removeFromTop (4);
 
-        // Link sits next to the INJECT caption.
-        layoutRow (injectCaption, inject, nullptr, { &injectLfo1, &injectLfo2, &injectEnv });
-        link.setBounds (injectCaption.withTrimmedLeft (injectCaption.getWidth() - 48).withSizeKeepingCentre (48, 15));
-        injectCaption = injectCaption.withTrimmedRight (54);
+        layoutRow (injectCaption, inject, nullptr, { &injectLfo1, &injectLfo2, &injectEnv, &injectEnv2 });
+        captionButton (injectCaption, link, 48);
         area.removeFromTop (4);
 
-        // Level comp sits next to the OUTPUT caption.
-        outputCaption = area.removeFromTop (captionHeight);
-        levelComp.setBounds (outputCaption.withTrimmedLeft (outputCaption.getWidth() - 56).withSizeKeepingCentre (56, 15));
-        outputCaption = outputCaption.withTrimmedRight (62);
-        auto row = area.removeFromTop (rowHeight);
-        level.setBounds (row.removeFromLeft (bigWidth));
-        ceiling.setBounds (row.removeFromLeft (bigWidth));
+        // Level with its modulation; Invert in the space left over, level
+        // with the knobs' dials.
+        auto rest = layoutRow (outputCaption, level, nullptr, { &levelLfo2, &levelEnv2 });
+        captionButton (outputCaption, levelComp, 56);
+        const auto besideDial = [] (juce::Rectangle<int> r) { return r.withTrimmedTop (16).withHeight (52).withSizeKeepingCentre (r.getWidth() - 8, 22); };
+        invert.setBounds (besideDial (rest));
+        area.removeFromTop (4);
 
-        // The ceiling's shape above Invert, level with the knobs' dials.
-        auto column = row.reduced (4, 0).withTrimmedTop (16).withHeight (52);
-        ceilingShape.setBounds (column.removeFromTop (22));
-        invert.setBounds (column.removeFromBottom (22));
+        // The ceiling and its shape.
+        rest = layoutRow (ceilingCaption, ceiling, nullptr, {});
+        ceilingShape.setBounds (besideDial (rest.removeFromLeft (smallWidth * 2)));
     }
 }

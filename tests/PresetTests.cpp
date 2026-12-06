@@ -19,7 +19,7 @@ namespace
 {
     using presets::Identity;
 
-    constexpr int numPresetParameters = 102; // every parameter except bypass
+    constexpr int numPresetParameters = 124; // every parameter except bypass
 
     presets::Metadata meta (const juce::String& name = {}, const juce::String& author = {}, const juce::String& comment = {})
     {

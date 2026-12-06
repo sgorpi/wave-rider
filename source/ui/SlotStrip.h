@@ -10,7 +10,7 @@
 namespace ui
 {
     /*  The controls of one evaluation slot: where it reads, where it places
-        the result, and at what level.
+        the result, at what level, and its ceiling.
 
         The Position knob shows in Free mode and the Cycles knob in Note mode,
         in the same place. Inject is disabled while Link is on; the inject
@@ -40,18 +40,22 @@ namespace ui
         Knob lfo1;
         Knob lfo2;
         Knob env;
+        Knob env2;
         Knob inject;
         Toggle link;
         Knob injectLfo1;
         Knob injectLfo2;
         Knob injectEnv;
+        Knob injectEnv2;
         Knob level;
+        Knob levelLfo2;
+        Knob levelEnv2;
         Knob ceiling;
         Choice ceilingShape;
         Toggle invert;
         Toggle levelComp;
 
-        juce::Rectangle<int> readCaption, injectCaption, outputCaption;
+        juce::Rectangle<int> readCaption, injectCaption, outputCaption, ceilingCaption;
 
         // After the controls they act on.
         ParameterWatcher modeWatcher;

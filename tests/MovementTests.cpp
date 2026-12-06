@@ -455,13 +455,13 @@ TEST_CASE ("Every note-on retriggers the envelope; it releases with the last not
     mod.noteOff (64);
     advance (100);
     CHECK (mod.getEnvelope().getStage() == Envelope::Stage::sustain);
-    CHECK (mod.getValues().env == 0.5f);
+    CHECK (mod.getValues().env[0] == 0.5f);
 
     mod.noteOff (60);
     CHECK (mod.getEnvelope().getStage() == Envelope::Stage::release);
     advance (14400 + 2);
     CHECK (mod.getEnvelope().getStage() == Envelope::Stage::idle);
-    CHECK (mod.getValues().env == 0.0f);
+    CHECK (mod.getValues().env[0] == 0.0f);
 }
 
 TEST_CASE ("Envelope depth moves the position: 100 % is 25 ms in Free mode", "[movement][processor]")

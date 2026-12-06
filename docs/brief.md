@@ -15,8 +15,8 @@ Each reading ("evaluation slot") can be placed back into the output at a differe
 
 - At rest (one slot, position 0): a gentle, slightly soft version of the input.
 - Positions pushed into the future: aggressive presence, splatter, harsh predictive distortion that reacts to how fast the input is moving.
-- Positions moving (LFO, envelope, note tracking): flanger-, comb- and formant-like motion that is tied to the shape of the waveform rather than to a fixed delay.
-- Inject offsets moving (LFO, envelope): vibrato and Doppler-like pitch slides of a slot's output, like a modulated delay.
+- Positions moving (LFO, envelopes, note tracking): flanger-, comb- and formant-like motion that is tied to the shape of the waveform rather than to a fixed delay.
+- Inject offsets moving (LFO, envelopes): vibrato and Doppler-like pitch slides of a slot's output, like a modulated delay.
 - Note mode: the read position is a number of cycles of the held MIDI note, so the effect resonates with the note being played.
 - Residual mode: only what the polynomial could *not* follow — clicks, noise, transients, grit.
 - Two wave-shapers, each with drive and a choice of grit (bias, foldback or bit crush), and an optional hard clip add conventional distortion on top.
@@ -26,8 +26,8 @@ Each reading ("evaluation slot") can be placed back into the output at a differe
 - **Pre-filter**: low-pass in front of the fit, to tame what the polynomial tries to follow.
 - **Degree / Window**: how flexible the polynomial is and how much history it sees.
 - **Peak comp**: cuts the resonance peak that every slot reading at or beyond the newest sample has at the same frequency, which gives the wet sound a band-pass colour.
-- **4 evaluation slots**: where to read the polynomial, where to place the result, how loud, which polarity, and how much the LFOs and envelope move the read and inject positions. Level comp keeps a slot that reads far beyond the newest sample at about the level of the input.
-- **2 LFOs, 1 envelope, glide**: shared movement sources; the LFOs follow the song position while the host plays (with a phase offset each), so a passage always moves the same way; the envelope and note tracking follow MIDI (monophonic, last note).
+- **4 evaluation slots**: where to read the polynomial, where to place the result, how loud, which polarity, and how much the LFOs and envelopes move the read and inject positions. LFO 2 and envelope 2 can also turn a slot's level down: tremolo, a morph between two slots, or a slot that opens or ducks with each note. Level comp keeps a slot that reads far beyond the newest sample at about the level of the input.
+- **2 LFOs, 2 envelopes, glide**: shared movement sources; the LFOs follow the song position while the host plays (with a phase offset each), so a passage always moves the same way; the envelopes (each with a curve) and note tracking follow MIDI (monophonic, last note).
 - **Shapers, hard clip, mix, residual, gains**: tone and level.
 - **Lookback**: opt-in latency (0 / 5 / 20 ms) that allows placing results in the past.
 

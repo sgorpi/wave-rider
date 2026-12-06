@@ -24,16 +24,19 @@ PluginEditor::PluginEditor (PluginProcessor& p)
         juce::roundToInt (ui::MainPanel::width * maxScale), juce::roundToInt (ui::MainPanel::height * maxScale));
     getConstrainer()->setFixedAspectRatio ((double) ui::MainPanel::width / (double) ui::MainPanel::height);
 
+    // The height follows from the width, so a size saved with another
+    // layout keeps the current aspect ratio.
     auto editorState = ui::editorState::get (processorRef.apvts.state);
     const int savedWidth = editorState.getProperty (ui::editorState::width, ui::MainPanel::width);
-    const int savedHeight = editorState.getProperty (ui::editorState::height, ui::MainPanel::height);
     const auto width = juce::jlimit (getConstrainer()->getMinimumWidth(), getConstrainer()->getMaximumWidth(), savedWidth);
-    const auto height = juce::jlimit (getConstrainer()->getMinimumHeight(), getConstrainer()->getMaximumHeight(), savedHeight);
+    const auto height = juce::roundToInt (width * (double) ui::MainPanel::height / (double) ui::MainPanel::width);
 
     setSize (width, height);
     restoringSize = false;
 
     processorRef.apvts.state.addListener (this);
+
+    panel.showRoutingHintIfNeeded (ui::routingHint::createDefaultServices());
 }
 
 PluginEditor::~PluginEditor()

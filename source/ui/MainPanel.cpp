@@ -15,7 +15,7 @@ namespace ui
           scope (processor, processor.apvts.state),
           global (processor, *this),
           tone (processor.apvts),
-          modulation (processor.apvts),
+          modulation (processor.apvts, [&processor] { return processor.getNoteOnCount(); }),
           random (processor.randomiser)
     {
         static_assert (params::numSlots == 4);
@@ -81,6 +81,25 @@ namespace ui
         random.refresh();
     }
 
+    void MainPanel::showRoutingHintIfNeeded (std::unique_ptr<routingHint::Services> services)
+    {
+        routingServices = std::move (services);
+
+        if (routingServices == nullptr || ! routingHint::shouldShow (*routingServices))
+            return;
+
+        const auto host = routingServices->getHost();
+        auto dialog = std::make_unique<MessageDialog> (routingHint::getTitle (host), routingHint::getSteps (host), "Got it", juce::String(), 560, 290);
+        auto& shown = *dialog;
+
+        dialog->onConfirm = [this, host, &shown] {
+            routingServices->dismiss (host);
+            closeOverlay (shown);
+        };
+
+        showOverlay (std::move (dialog));
+    }
+
     void MainPanel::paint (juce::Graphics& g)
     {
         // From the surface down into the deep.
@@ -119,7 +138,7 @@ namespace ui
         auto& left = area;
 
         constexpr int topHeight = 260;
-        constexpr int middleHeight = 300;
+        constexpr int middleHeight = 390;
 
         scope.setBounds (left.removeFromTop (topHeight));
         global.setBounds (right.removeFromTop (topHeight));

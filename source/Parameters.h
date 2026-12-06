@@ -44,6 +44,12 @@ namespace params
         inline constexpr auto envDecayMs = "envDecayMs";
         inline constexpr auto envSustain = "envSustain";
         inline constexpr auto envReleaseMs = "envReleaseMs";
+        inline constexpr auto envCurve = "envCurve";
+        inline constexpr auto env2AttackMs = "env2AttackMs";
+        inline constexpr auto env2DecayMs = "env2DecayMs";
+        inline constexpr auto env2Sustain = "env2Sustain";
+        inline constexpr auto env2ReleaseMs = "env2ReleaseMs";
+        inline constexpr auto env2Curve = "env2Curve";
 
         // Tone and output
         inline constexpr auto peakCompDb = "peakCompDb";
@@ -77,9 +83,13 @@ namespace params
         inline constexpr auto lfo1Depth = "Lfo1Depth";
         inline constexpr auto lfo2Depth = "Lfo2Depth";
         inline constexpr auto envDepth = "EnvDepth";
+        inline constexpr auto env2Depth = "Env2Depth";
         inline constexpr auto injectLfo1Depth = "InjectLfo1Depth";
         inline constexpr auto injectLfo2Depth = "InjectLfo2Depth";
         inline constexpr auto injectEnvDepth = "InjectEnvDepth";
+        inline constexpr auto injectEnv2Depth = "InjectEnv2Depth";
+        inline constexpr auto levelLfo2Depth = "LevelLfo2Depth";
+        inline constexpr auto levelEnv2Depth = "LevelEnv2Depth";
         inline constexpr auto levelComp = "LevelComp";
     }
 

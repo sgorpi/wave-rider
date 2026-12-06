@@ -21,7 +21,7 @@ namespace
 {
     using presets::Identity;
 
-    constexpr int numPresetParameters = 102; // every parameter except bypass
+    constexpr int numPresetParameters = 124; // every parameter except bypass
 
     /** Change this together with the files in presets/factory/. */
     constexpr size_t factoryPresetCount = 23;
@@ -403,7 +403,7 @@ TEST_CASE ("Every factory preset is complete and signed", "[presets][factory]")
         // One name per preset, whatever the case: the menu and ◀ ▶ go by name.
         CHECK (names.insert (entry.identity.name.toLowerCase()).second);
 
-        // All 102 IDs in layout order, each a finite number inside its range
+        // All 124 IDs in layout order, each a finite number inside its range
         // and on a step for choices, ints and bools: loading changes nothing.
         REQUIRE (xml->getNumChildElements() == numPresetParameters);
         const auto parsed = presets::parse (*xml, parameters);

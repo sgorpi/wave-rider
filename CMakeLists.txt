@@ -75,7 +75,9 @@ juce_add_plugin("${PROJECT_NAME}"
     NEEDS_MIDI_INPUT TRUE
     VST_NUM_MIDI_INS 1
     VST3_CATEGORIES "Fx Distortion Filter"
-    AU_MAIN_TYPE "kAudioUnitType_Effect"
+    # A MIDI-controlled effect ("aumf"): Logic sends notes only to this type.
+    # The type is part of the AU's identity; hosts look the plugin up by it.
+    AU_MAIN_TYPE "kAudioUnitType_MusicEffect"
 
     # Four characters, at least one uppercase. Never change it: hosts use it
     # to find the plugin in saved sessions.

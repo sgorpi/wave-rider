@@ -11,7 +11,7 @@
 #include <optional>
 
 /*  The modulation sources shared by all slots and channels: the tracked MIDI
-    note (as a period, with glide), one ADSR envelope and two LFOs.
+    note (as a period, with glide), two ADSR envelopes and two LFOs.
 
     Call setSettings() once per block, handleMidi() at the sample an event
     falls on, and advance() once per sample. Nothing in here allocates.
@@ -42,10 +42,29 @@ private:
     int size = 0;
 };
 
-/** Linear ADSR, 0 .. 1. A retrigger starts the attack from the current level. */
+/** ADSR, 0 .. 1, with one curve for all segments. A retrigger starts the
+    attack from the current level.
+
+    Each of attack, decay and release runs a phase from 0 to 1 at a constant
+    rate and maps it through the curve. A positive curve starts fast and ends
+    slow, a negative one starts slow. When the phase is not known (after a
+    retrigger, or when the curve or the sustain level changes), it is found
+    again by inverting the curve at the current level, so the output never
+    jumps. Curve 0 is a plain linear ADSR. */
 class Envelope
 {
 public:
+    /** The exponent at a curve of ±100 %: the segment shape is
+        (1 - e^(-k t)) / (1 - e^(-k)) with k = curve × maxCurveExponent. At
+        +100 % a segment covers 63 % of its way in the first sixth of its time. */
+    static constexpr double maxCurveExponent = 6.0;
+
+    /** The segment shape for an exponent k, at a phase t of 0 .. 1. */
+    static double curveShape (double t, double k) noexcept;
+
+    /** The phase at which curveShape() reaches y (0 .. 1). */
+    static double curvePhase (double y, double k) noexcept;
+
     enum class Stage { idle,
         attack,
         decay,
@@ -55,8 +74,8 @@ public:
     void prepare (double sampleRate) noexcept;
     void reset() noexcept;
 
-    /** Times in ms, sustain 0 .. 1. */
-    void setParameters (float attackMs, float decayMs, float sustainLevel, float releaseMs) noexcept;
+    /** Times in ms, sustain 0 .. 1, curve -1 .. +1. */
+    void setParameters (float attackMs, float decayMs, float sustainLevel, float releaseMs, float curve = 0.0f) noexcept;
 
     void noteOn() noexcept;
     void noteOff() noexcept;
@@ -67,6 +86,8 @@ public:
     float getLevel() const noexcept { return level; }
 
 private:
+    float advanceCurved() noexcept;
+
     double sampleRate = 48000.0;
     Stage stage = Stage::idle;
     float level = 0.0f;
@@ -76,6 +97,14 @@ private:
     float decayStep = 0.0f;
     float sustainStep = 0.0f; // follows a moved Sustain control without a jump
     float releaseSamples = 1.0f;
+
+    // The curved segments.
+    double curveExponent = 0.0; // 0 = linear, the steps above
+    double phase = 0.0; // 0 .. 1 in the current segment
+    bool phaseKnown = false; // false: find it again from the level
+    double attackPhaseStep = 1.0;
+    double decayPhaseStep = 1.0;
+    double releasePhaseStep = 1.0;
 };
 
 /** LFO, -1 .. +1.
@@ -165,6 +194,7 @@ class ModSources
 {
 public:
     static constexpr int numLfos = 2;
+    static constexpr int numEnvelopes = 2;
     static constexpr double initialFrequencyHz = 220.0; // A3, until the first note arrives
 
     // Same order as params::lfoRestartChoices().
@@ -183,6 +213,15 @@ public:
         int restart = song;
     };
 
+    struct EnvelopeSettings
+    {
+        float attackMs = 5.0f;
+        float decayMs = 200.0f;
+        float sustainPercent = 50.0f;
+        float releaseMs = 300.0f;
+        float curvePercent = 0.0f; // -100 .. +100
+    };
+
     /** What the host reports at the first sample of a block. */
     struct Transport
     {
@@ -196,10 +235,10 @@ public:
     {
         float glideMs = 20.0f;
         std::array<LfoSettings, numLfos> lfos;
-        float attackMs = 5.0f;
-        float decayMs = 200.0f;
-        float sustainPercent = 50.0f;
-        float releaseMs = 300.0f;
+
+        // The parameters' defaults: envelope 1 swells, envelope 2 plucks.
+        std::array<EnvelopeSettings, numEnvelopes> envelopes { EnvelopeSettings { 5.0f, 200.0f, 50.0f, 300.0f, 0.0f },
+            EnvelopeSettings { 1.0f, 300.0f, 0.0f, 300.0f, 0.0f } };
         Transport transport;
     };
 
@@ -208,7 +247,7 @@ public:
     {
         double periodSamples = 48000.0 / initialFrequencyHz; // of the tracked note, after glide
         std::array<float, numLfos> lfo {}; // -1 .. +1
-        float env = 0.0f; // 0 .. 1
+        std::array<float, numEnvelopes> env {}; // 0 .. 1
     };
 
     void prepare (double sampleRate) noexcept;
@@ -226,7 +265,8 @@ public:
         (see architecture.md, "LFO phase and the transport"). */
     void setSettings (const Settings& settings) noexcept;
 
-    /** Note on/off, All Notes Off and All Sound Off; everything else is ignored. */
+    /** Note on/off, All Notes Off and All Sound Off; everything else is
+        ignored. Both envelopes share the trigger. */
     void handleMidi (const juce::uint8* data, int numBytes) noexcept;
 
     void noteOn (int note) noexcept;
@@ -238,9 +278,12 @@ public:
     /** The values of the last advance(). */
     const Values& getValues() const noexcept { return values; }
 
-    const Envelope& getEnvelope() const noexcept { return envelope; }
+    const Envelope& getEnvelope (int n = 0) const noexcept { return envelopes[(size_t) n]; }
     const Lfo& getLfo (int n) const noexcept { return lfos[(size_t) n]; }
     const NoteStack& getNotes() const noexcept { return notes; }
+
+    /** Counts every note-on, wrapping around; for the editor's note light. */
+    juce::uint32 getNoteOnCount() const noexcept { return noteOnCount; }
 
     static double noteFrequencyHz (int note) noexcept;
 
@@ -270,7 +313,8 @@ private:
     double sampleRate = 48000.0;
 
     NoteStack notes;
-    Envelope envelope;
+    std::array<Envelope, numEnvelopes> envelopes;
+    juce::uint32 noteOnCount = 0;
     std::array<Lfo, numLfos> lfos;
 
     // The period in seconds, so a new sample rate keeps the note.

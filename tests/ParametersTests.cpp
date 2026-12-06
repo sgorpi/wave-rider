@@ -19,7 +19,8 @@ namespace
         "glideMs",
         "lfo1RateHz", "lfo1Sync", "lfo1Division", "lfo1Shape", "lfo1Phase", "lfo1Restart",
         "lfo2RateHz", "lfo2Sync", "lfo2Division", "lfo2Shape", "lfo2Phase", "lfo2Restart",
-        "envAttackMs", "envDecayMs", "envSustain", "envReleaseMs",
+        "envAttackMs", "envDecayMs", "envSustain", "envReleaseMs", "envCurve",
+        "env2AttackMs", "env2DecayMs", "env2Sustain", "env2ReleaseMs", "env2Curve",
         "peakCompDb", "evalDriveDb", "evalGritType", "evalGrit", "wetMode", "mix",
         "totalDriveDb", "totalGritType", "totalGrit", "hardClipOn", "hardClipDb",
         "outputGainDb", "bypass"
@@ -27,8 +28,9 @@ namespace
 
     const juce::StringArray slotSuffixes {
         "On", "Mode", "PosMs", "PosCycles", "InjectLink", "InjectMs",
-        "GainDb", "Invert", "CeilingDb", "CeilingShape", "Lfo1Depth", "Lfo2Depth", "EnvDepth",
-        "InjectLfo1Depth", "InjectLfo2Depth", "InjectEnvDepth", "LevelComp"
+        "GainDb", "Invert", "LevelLfo2Depth", "LevelEnv2Depth", "CeilingDb", "CeilingShape",
+        "Lfo1Depth", "Lfo2Depth", "EnvDepth", "Env2Depth",
+        "InjectLfo1Depth", "InjectLfo2Depth", "InjectEnvDepth", "InjectEnv2Depth", "LevelComp"
     };
 
     juce::StringArray allIds()
@@ -87,8 +89,8 @@ TEST_CASE ("Every documented parameter exists and nothing else does", "[paramete
     PluginProcessor plugin;
     const auto ids = allIds();
 
-    REQUIRE (ids.size() == 103);
-    CHECK (plugin.getParameters().size() == 103);
+    REQUIRE (ids.size() == 125);
+    CHECK (plugin.getParameters().size() == 125);
 
     for (const auto& paramId : ids)
     {
@@ -116,6 +118,12 @@ TEST_CASE ("ID helpers match the documented IDs", "[parameters]")
     CHECK (params::slotId (2, params::slot::ceilingDb) == "slot2CeilingDb");
     CHECK (params::slotId (4, params::slot::ceilingShape) == "slot4CeilingShape");
     CHECK (params::slotId (3, params::slot::levelComp) == "slot3LevelComp");
+    CHECK (params::slotId (1, params::slot::env2Depth) == "slot1Env2Depth");
+    CHECK (params::slotId (2, params::slot::injectEnv2Depth) == "slot2InjectEnv2Depth");
+    CHECK (params::slotId (3, params::slot::levelLfo2Depth) == "slot3LevelLfo2Depth");
+    CHECK (params::slotId (4, params::slot::levelEnv2Depth) == "slot4LevelEnv2Depth");
+    CHECK (juce::String (params::id::envCurve) == "envCurve");
+    CHECK (juce::String (params::id::env2Curve) == "env2Curve");
     CHECK (juce::String (params::id::inputGainDb) == "inputGainDb");
     CHECK (juce::String (params::id::bypass) == "bypass");
 }
@@ -136,6 +144,12 @@ TEST_CASE ("Global parameters have the documented type, range and default", "[pa
     checkFloat (plugin, "envDecayMs", 1.0f, 5000.0f, 200.0f, "ms");
     checkFloat (plugin, "envSustain", 0.0f, 100.0f, 50.0f, "%");
     checkFloat (plugin, "envReleaseMs", 1.0f, 10000.0f, 300.0f, "ms");
+    checkFloat (plugin, "envCurve", -100.0f, 100.0f, 0.0f, "%");
+    checkFloat (plugin, "env2AttackMs", 0.1f, 5000.0f, 1.0f, "ms");
+    checkFloat (plugin, "env2DecayMs", 1.0f, 5000.0f, 300.0f, "ms");
+    checkFloat (plugin, "env2Sustain", 0.0f, 100.0f, 0.0f, "%");
+    checkFloat (plugin, "env2ReleaseMs", 1.0f, 10000.0f, 300.0f, "ms");
+    checkFloat (plugin, "env2Curve", -100.0f, 100.0f, 0.0f, "%");
     checkFloat (plugin, "peakCompDb", -12.0f, 0.0f, 0.0f, "dB");
     checkFloat (plugin, "evalDriveDb", 0.0f, 36.0f, 0.0f, "dB");
     checkFloat (plugin, "evalGrit", 0.0f, 100.0f, 0.0f, "%");
@@ -207,9 +221,13 @@ TEST_CASE ("Slot parameters have the documented type, range and default", "[para
         checkFloat (plugin, slotParam ("Lfo1Depth"), -100.0f, 100.0f, 0.0f, "%");
         checkFloat (plugin, slotParam ("Lfo2Depth"), -100.0f, 100.0f, 0.0f, "%");
         checkFloat (plugin, slotParam ("EnvDepth"), -100.0f, 100.0f, 0.0f, "%");
+        checkFloat (plugin, slotParam ("Env2Depth"), -100.0f, 100.0f, 0.0f, "%");
         checkFloat (plugin, slotParam ("InjectLfo1Depth"), -100.0f, 100.0f, 0.0f, "%");
         checkFloat (plugin, slotParam ("InjectLfo2Depth"), -100.0f, 100.0f, 0.0f, "%");
         checkFloat (plugin, slotParam ("InjectEnvDepth"), -100.0f, 100.0f, 0.0f, "%");
+        checkFloat (plugin, slotParam ("InjectEnv2Depth"), -100.0f, 100.0f, 0.0f, "%");
+        checkFloat (plugin, slotParam ("LevelLfo2Depth"), -100.0f, 100.0f, 0.0f, "%");
+        checkFloat (plugin, slotParam ("LevelEnv2Depth"), -100.0f, 100.0f, 0.0f, "%");
         checkBool (plugin, slotParam ("LevelComp"), false);
     }
 }
@@ -230,6 +248,17 @@ TEST_CASE ("Skewed ranges behave as documented", "[parameters]")
         CHECK (pos.convertFrom0to1 (0.5f) == 0.0f);
         CHECK (pos.convertFrom0to1 (0.75f) == Approx (6.25f));
         CHECK (pos.convertFrom0to1 (0.25f) == Approx (-6.25f));
+    }
+
+    SECTION ("level depths and envelope curves are linear")
+    {
+        for (const auto* id : { "slot2LevelLfo2Depth", "slot2LevelEnv2Depth", "envCurve", "env2Curve" })
+        {
+            INFO (id);
+            const auto& range = plugin.apvts.getParameterRange (id);
+            CHECK (range.convertFrom0to1 (0.5f) == Approx (0.0f).margin (1.0e-4));
+            CHECK (range.convertFrom0to1 (0.75f) == Approx (50.0f));
+        }
     }
 
     SECTION ("an off-centre symmetric range still pivots on zero")

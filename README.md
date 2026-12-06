@@ -10,13 +10,13 @@ An audio effect that fits a polynomial to the incoming sound and plays it back f
 
 ## What it does
 
-Wave Rider follows your sound with a smooth curve: a polynomial fitted to the last few milliseconds. It plays that curve instead of the sound itself. Read from the recent past, the curve is a soft, rounded copy of the input. Read from the future, it becomes a guess that overshoots, so you get bright, unstable, predictive distortion that reacts to how fast the sound moves. Move the read positions with LFOs, an envelope or a MIDI note, and you get flanger-, comb- and formant-like motion that is shaped by the waveform itself.
+Wave Rider follows your sound with a smooth curve: a polynomial fitted to the last few milliseconds. It plays that curve instead of the sound itself. Read from the recent past, the curve is a soft, rounded copy of the input. Read from the future, it becomes a guess that overshoots, so you get bright, unstable, predictive distortion that reacts to how fast the sound moves. Move the read positions with LFOs, envelopes or a MIDI note, and you get flanger-, comb- and formant-like motion that is shaped by the waveform itself.
 
 ## Features
 
 - Four evaluation slots, each reading the curve at its own position in the past or the future, in milliseconds or in cycles of the played MIDI note.
 - Each slot can place its result earlier or later in the output: vibrato and Doppler-like slides.
-- Two LFOs (tempo sync, locked to the song position), an envelope and MIDI note tracking with glide.
+- Two LFOs (tempo sync, locked to the song position), two envelopes with curves, and MIDI note tracking with glide.
 - Two shapers with drive and grit (Bias, Foldback, Bit Crush), a hard clip, and Residual mode: only what the curve could not follow.
 - A scope that shows the input, the fitted curve and where each slot reads.
 - 23 factory presets, user presets shared by all plugin formats, and a randomiser with undo.
@@ -61,7 +61,9 @@ The signature must be "Good" and come from this key: `5A94 9FF0 2445 37DF 6A33  
 
 ## MIDI notes
 
-Wave Rider is an audio effect that also takes MIDI notes. Notes drive the Note mode of the slots, the envelope, and the note restarts of the LFOs. Without notes it works as a plain effect.
+Wave Rider is an audio effect that also takes MIDI notes. Notes drive the Note mode of the slots, the envelopes, and the note restarts of the LFOs. Without notes it works as a plain effect. The light next to NOTE in the Modulation section flashes on every note that arrives.
+
+In Bitwig and Reaper, notes reach an effect on an instrument track by default. In Cubase and Studio One, route a MIDI track to the plugin. Live, Logic and FL Studio need the steps below; the first time the editor opens in one of them, it shows them as well.
 
 **Ableton Live** does not send MIDI to audio effects in the usual way. To play Wave Rider with notes:
 
@@ -69,6 +71,17 @@ Wave Rider is an audio effect that also takes MIDI notes. Notes drive the Note m
 2. On a MIDI track, set "MIDI To" to that audio track, and choose Wave Rider in the box below it.
 
 See also [this thread](https://www.reddit.com/r/ableton/comments/18nj4oz/vst_effect_plugins_not_detecting_midi_input/).
+
+**Logic Pro** sends notes only to MIDI-controlled effects, which is the type the Wave Rider AU has:
+
+1. On an instrument track, load Wave Rider in the instrument slot, under AU MIDI-controlled Effects.
+2. Choose the audio to process in the Side Chain menu at the top of the plugin window.
+3. Play or record the notes on that track.
+
+**FL Studio** sends notes to an effect through a MIDI port:
+
+1. In the plugin wrapper's settings (the gear icon), set a MIDI input port.
+2. Add a MIDI Out channel, set its port to the same number, and play the notes there.
 
 ## Build from source
 

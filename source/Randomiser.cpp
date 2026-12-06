@@ -185,6 +185,7 @@ bool Randomiser::isSlotGroup (Group group) noexcept
         case Group::injectModulation:
         case Group::slotLevel:
         case Group::slotSwitches:
+        case Group::levelModulation:
             return true;
         case Group::fit:
         case Group::lfo:
@@ -206,6 +207,7 @@ juce::String Randomiser::getName (Group group)
         case Group::injectModulation: return "Inject modulation";
         case Group::slotLevel: return "Slot level";
         case Group::slotSwitches: return "Slot switches";
+        case Group::levelModulation: return "Level modulation";
         case Group::fit: return "Fit";
         case Group::lfo: return "LFO shape and rate";
         case Group::envelope: return "Envelope and glide";
@@ -225,6 +227,7 @@ juce::Identifier Randomiser::getKey (Group group)
         case Group::injectModulation: return "injectModulation";
         case Group::slotLevel: return "slotLevel";
         case Group::slotSwitches: return "slotSwitches";
+        case Group::levelModulation: return "levelModulation";
         case Group::fit: return "fit";
         case Group::lfo: return "lfo";
         case Group::envelope: return "envelope";
@@ -250,11 +253,12 @@ juce::StringArray Randomiser::parametersIn (Group group, int slot)
     switch (group)
     {
         case Group::position: return inSlot ({ slot::posMs, slot::posCycles });
-        case Group::positionModulation: return inSlot ({ slot::lfo1Depth, slot::lfo2Depth, slot::envDepth });
+        case Group::positionModulation: return inSlot ({ slot::lfo1Depth, slot::lfo2Depth, slot::envDepth, slot::env2Depth });
         case Group::inject: return inSlot ({ slot::injectMs });
-        case Group::injectModulation: return inSlot ({ slot::injectLfo1Depth, slot::injectLfo2Depth, slot::injectEnvDepth });
+        case Group::injectModulation: return inSlot ({ slot::injectLfo1Depth, slot::injectLfo2Depth, slot::injectEnvDepth, slot::injectEnv2Depth });
         case Group::slotLevel: return inSlot ({ slot::gainDb, slot::ceilingDb, slot::ceilingShape });
         case Group::slotSwitches: return inSlot ({ slot::mode, slot::injectLink, slot::invert, slot::levelComp });
+        case Group::levelModulation: return inSlot ({ slot::levelLfo2Depth, slot::levelEnv2Depth });
         case Group::fit: return { id::polyDegree, id::polyWindowMs, id::preFilterHz };
 
         case Group::lfo:
@@ -268,7 +272,7 @@ juce::StringArray Randomiser::parametersIn (Group group, int slot)
             return ids;
         }
 
-        case Group::envelope: return { id::envAttackMs, id::envDecayMs, id::envSustain, id::envReleaseMs, id::glideMs };
+        case Group::envelope: return { id::envAttackMs, id::envDecayMs, id::envSustain, id::envReleaseMs, id::envCurve, id::env2AttackMs, id::env2DecayMs, id::env2Sustain, id::env2ReleaseMs, id::env2Curve, id::glideMs };
         case Group::tone: return { id::peakCompDb, id::evalDriveDb, id::evalGritType, id::evalGrit, id::totalDriveDb, id::totalGritType, id::totalGrit };
     }
 
