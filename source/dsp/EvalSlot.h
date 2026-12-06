@@ -18,13 +18,17 @@
     Call advance() once per sample, then read() once per channel.
 
     The position is a base plus modulation. In Free mode the base is in ms
-    and 100 % depth is 50 ms; in Note mode the base is in cycles of the
-    tracked note and 100 % depth is 4 cycles. The final position is not
+    and 100 % depth is 25 ms; in Note mode the base is in cycles of the
+    tracked note and 100 % depth is 2 cycles. The final position is not
     limited: the fit accepts any position and valueLimit bounds the result.
 
     The inject offset is its own base (or the position, with Link on) plus
     the same sources with their own depths, where 100 % is 20 ms in both
     modes. It is not limited here either; the processor limits it.
+
+    Level comp scales the fit's value by levelCompensation(), so that a
+    position beyond the newest sample is no louder for white noise than
+    the newest sample itself. It acts before the ceiling.
 
     The Ceiling shapes the fit's value before valueLimit and the level:
     Hard clamps it to ±T, Log maps it to T asinh (x / T). T is the ceiling
@@ -40,8 +44,8 @@ public:
     static constexpr double ceilingSmoothingSeconds = 0.02;
 
     /** What 100 % modulation depth means in each mode. */
-    static constexpr double freeDepthMs = 50.0;
-    static constexpr double noteDepthCycles = 4.0;
+    static constexpr double freeDepthMs = 25.0;
+    static constexpr double noteDepthCycles = 2.0;
 
     /** What 100 % inject modulation depth means, in both modes. */
     static constexpr double injectDepthMs = 20.0;
@@ -71,6 +75,8 @@ public:
         float gain = 0.0f; // level, on/off fade and polarity in one factor
         double ceiling = valueLimit; // T, as a gain
         double logAmount = 0.0; // 0 = Hard, 1 = Log
+        double levelCompAmount = 0.0; // 0 = off, 1 = on
+        double levelComp = 1.0; // the compensation gain; the caller sets it from levelCompensation()
     };
 
     void prepare (double sampleRate);
@@ -94,6 +100,7 @@ public:
         bool invert = false;
         float ceilingDb = ceilingTopDb;
         bool logCeiling = false; // Ceiling Shape Log instead of Hard
+        bool levelComp = false;
     };
 
     void setTargets (const Targets& targets) noexcept;
@@ -118,6 +125,33 @@ public:
         return from + degreeMix * (to - from);
     }
 
+    /** The gain of Level comp for this frame: sqrt (N (0) / N (p)), with N
+        the fit's noise power gain (PolyFit::noisePower) and p the position,
+        capped at 1 so that it only attenuates. Each degree of a degree
+        crossfade gets its own gain, and the two are mixed. The frame's
+        amount fades it in: exactly 1 while Level comp is off. */
+    static double levelCompensation (const FitPair& fit, const Frame& frame, int degreeFrom, int degreeTo, double degreeMix) noexcept
+    {
+        if (frame.levelCompAmount <= 0.0)
+            return 1.0;
+
+        const auto gainFor = [&fit, &frame] (int degree) {
+            const double ratio = fit.noisePower (0.0, degree) / fit.noisePower (frame.positionSamples, degree);
+            // Not finite only for a non-finite position; silence is the safe answer.
+            return std::isfinite (ratio) ? std::sqrt (juce::jlimit (0.0, 1.0, ratio)) : 0.0;
+        };
+
+        double gain = gainFor (degreeTo);
+
+        if (degreeMix < 1.0 && degreeFrom != degreeTo)
+        {
+            const double from = gainFor (degreeFrom);
+            gain = from + degreeMix * (gain - from);
+        }
+
+        return 1.0 + frame.levelCompAmount * (gain - 1.0);
+    }
+
     /** The ceiling's two shapes, for a finite value and T > 0. */
     static double hardCeiling (double value, double ceiling) noexcept
     {
@@ -129,15 +163,17 @@ public:
         return ceiling * std::asinh (value / ceiling);
     }
 
-    /** Applies the ceiling to a finite value from read(), limits it and
-        applies the frame's gain. */
+    /** Applies Level comp and the ceiling to a finite value from read(),
+        limits it and applies the frame's gain. */
     static float scale (double value, const Frame& frame) noexcept
     {
-        auto shaped = hardCeiling (value, frame.ceiling);
+        // Exact while Level comp is off: levelComp is then 1.
+        const double compensated = value * frame.levelComp;
+        auto shaped = hardCeiling (compensated, frame.ceiling);
 
         // Only while Log is on or fading, so that Hard is exactly the clamp.
         if (frame.logAmount > 0.0)
-            shaped += frame.logAmount * (logCeiling (value, frame.ceiling) - shaped);
+            shaped += frame.logAmount * (logCeiling (compensated, frame.ceiling) - shaped);
 
         return (float) juce::jlimit (-valueLimit, valueLimit, shaped) * frame.gain;
     }
@@ -159,4 +195,5 @@ private:
     juce::SmoothedValue<float> polarity; // +1 .. -1, passes through zero
     juce::SmoothedValue<double, juce::ValueSmoothingTypes::Multiplicative> ceiling; // T; a straight line in dB
     juce::SmoothedValue<double> logAmount; // 0 = Hard, 1 = Log
+    juce::SmoothedValue<double> levelCompAmount; // 0 = off, 1 = on
 };

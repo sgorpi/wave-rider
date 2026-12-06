@@ -56,6 +56,7 @@ PluginProcessor::PluginProcessor()
         p.invert = apvts.getRawParameterValue (params::slotId (n, params::slot::invert));
         p.ceilingDb = apvts.getRawParameterValue (params::slotId (n, params::slot::ceilingDb));
         p.ceilingShape = apvts.getRawParameterValue (params::slotId (n, params::slot::ceilingShape));
+        p.levelComp = apvts.getRawParameterValue (params::slotId (n, params::slot::levelComp));
     }
     evalDriveDb = apvts.getRawParameterValue (params::id::evalDriveDb);
     evalGritType = apvts.getRawParameterValue (params::id::evalGritType);
@@ -372,6 +373,7 @@ void PluginProcessor::updateTargets (const ModSources::Transport& transport) noe
         targets.invert = p.invert->load() >= 0.5f;
         targets.ceilingDb = p.ceilingDb->load();
         targets.logCeiling = p.ceilingShape->load() >= 0.5f;
+        targets.levelComp = p.levelComp->load() >= 0.5f;
         slots[n].setTargets (targets);
     }
 
@@ -686,6 +688,12 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
 
             if (ch == 0)
             {
+                // Level comp depends on the window, the degree and the
+                // position, which all channels share; the samples do not matter.
+                for (auto& frame : frames)
+                    if (! juce::exactlyEqual (frame.gain, 0.0f))
+                        frame.levelComp = EvalSlot::levelCompensation (fit, frame, degreeFrom, degreeTo, degreeMix);
+
                 scopeHistory[(size_t) scopeWriteIndex] = fitInput;
 
                 if (++scopeWriteIndex >= scopeHistoryLength)

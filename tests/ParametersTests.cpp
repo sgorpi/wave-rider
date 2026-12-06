@@ -28,7 +28,7 @@ namespace
     const juce::StringArray slotSuffixes {
         "On", "Mode", "PosMs", "PosCycles", "InjectLink", "InjectMs",
         "GainDb", "Invert", "CeilingDb", "CeilingShape", "Lfo1Depth", "Lfo2Depth", "EnvDepth",
-        "InjectLfo1Depth", "InjectLfo2Depth", "InjectEnvDepth"
+        "InjectLfo1Depth", "InjectLfo2Depth", "InjectEnvDepth", "LevelComp"
     };
 
     juce::StringArray allIds()
@@ -87,8 +87,8 @@ TEST_CASE ("Every documented parameter exists and nothing else does", "[paramete
     PluginProcessor plugin;
     const auto ids = allIds();
 
-    REQUIRE (ids.size() == 98);
-    CHECK (plugin.getParameters().size() == 98);
+    REQUIRE (ids.size() == 102);
+    CHECK (plugin.getParameters().size() == 102);
 
     for (const auto& paramId : ids)
     {
@@ -115,6 +115,7 @@ TEST_CASE ("ID helpers match the documented IDs", "[parameters]")
     CHECK (params::slotId (1, params::slot::injectEnvDepth) == "slot1InjectEnvDepth");
     CHECK (params::slotId (2, params::slot::ceilingDb) == "slot2CeilingDb");
     CHECK (params::slotId (4, params::slot::ceilingShape) == "slot4CeilingShape");
+    CHECK (params::slotId (3, params::slot::levelComp) == "slot3LevelComp");
     CHECK (juce::String (params::id::inputGainDb) == "inputGainDb");
     CHECK (juce::String (params::id::bypass) == "bypass");
 }
@@ -194,8 +195,8 @@ TEST_CASE ("Slot parameters have the documented type, range and default", "[para
 
         checkBool (plugin, slotParam ("On"), n == 1);
         checkChoice (plugin, slotParam ("Mode"), 2, "Free");
-        checkFloat (plugin, slotParam ("PosMs"), -50.0f, 50.0f, 0.0f, "ms");
-        checkFloat (plugin, slotParam ("PosCycles"), -4.0f, 4.0f, -1.0f, "cycles");
+        checkFloat (plugin, slotParam ("PosMs"), -25.0f, 25.0f, 0.0f, "ms");
+        checkFloat (plugin, slotParam ("PosCycles"), -2.0f, 2.0f, -1.0f, "cycles");
         checkBool (plugin, slotParam ("InjectLink"), false);
         checkFloat (plugin, slotParam ("InjectMs"), -20.0f, 50.0f, 0.0f, "ms");
         checkFloat (plugin, slotParam ("GainDb"), -60.0f, 12.0f, 0.0f, "dB");
@@ -208,6 +209,7 @@ TEST_CASE ("Slot parameters have the documented type, range and default", "[para
         checkFloat (plugin, slotParam ("InjectLfo1Depth"), -100.0f, 100.0f, 0.0f, "%");
         checkFloat (plugin, slotParam ("InjectLfo2Depth"), -100.0f, 100.0f, 0.0f, "%");
         checkFloat (plugin, slotParam ("InjectEnvDepth"), -100.0f, 100.0f, 0.0f, "%");
+        checkBool (plugin, slotParam ("LevelComp"), false);
     }
 }
 
@@ -225,8 +227,8 @@ TEST_CASE ("Skewed ranges behave as documented", "[parameters]")
     {
         const auto& pos = plugin.apvts.getParameterRange ("slot1PosMs");
         CHECK (pos.convertFrom0to1 (0.5f) == 0.0f);
-        CHECK (pos.convertFrom0to1 (0.75f) == Approx (12.5f));
-        CHECK (pos.convertFrom0to1 (0.25f) == Approx (-12.5f));
+        CHECK (pos.convertFrom0to1 (0.75f) == Approx (6.25f));
+        CHECK (pos.convertFrom0to1 (0.25f) == Approx (-6.25f));
     }
 
     SECTION ("an off-centre symmetric range still pivots on zero")

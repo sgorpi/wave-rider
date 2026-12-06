@@ -264,6 +264,7 @@ private:
         std::atomic<float>* invert = nullptr;
         std::atomic<float>* ceilingDb = nullptr;
         std::atomic<float>* ceilingShape = nullptr;
+        std::atomic<float>* levelComp = nullptr;
     };
 
     std::atomic<float>* inputGainDb = nullptr;

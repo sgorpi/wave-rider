@@ -37,6 +37,7 @@ namespace ui
           ceiling (apvts, sid (slotNumber, params::slot::ceilingDb), "Ceiling"),
           ceilingShape (apvts, sid (slotNumber, params::slot::ceilingShape), "Shape"),
           invert (apvts, sid (slotNumber, params::slot::invert), "Invert"),
+          levelComp (apvts, sid (slotNumber, params::slot::levelComp), "Comp"),
           modeWatcher (apvts, sid (slotNumber, params::slot::mode), [this] (float v) { updateMode (v >= 0.5f); }),
           linkWatcher (apvts, sid (slotNumber, params::slot::injectLink), [this] (float v) { updateLink (v >= 0.5f); }),
           onWatcher (apvts, sid (slotNumber, params::slot::on), [this] (float) { repaint(); })
@@ -46,8 +47,9 @@ namespace ui
         ceilingShape.setLabelHeight (0);
         ceilingShape.getBox().setTooltip ("Ceiling shape: Hard clips the slot's value at the ceiling; Log bends it above the ceiling, so extreme values keep their motion.");
         link.setTooltip ("Link: the inject offset follows the read position, so a prediction lands where the real sample would be.");
+        levelComp.setTooltip ("Level comp: turns the slot down as its position moves beyond the newest sample, so a prediction is about as loud as the newest sample. It never turns the slot up.");
 
-        for (auto* c : std::initializer_list<juce::Component*> { &on, &mode, &position, &cycles, &lfo1, &lfo2, &env, &inject, &link, &injectLfo1, &injectLfo2, &injectEnv, &level, &ceiling, &ceilingShape, &invert })
+        for (auto* c : std::initializer_list<juce::Component*> { &on, &mode, &position, &cycles, &lfo1, &lfo2, &env, &inject, &link, &injectLfo1, &injectLfo2, &injectEnv, &level, &ceiling, &ceilingShape, &invert, &levelComp })
             addAndMakeVisible (c);
 
         // The watchers ran before the controls were visible; run them again.
@@ -125,7 +127,10 @@ namespace ui
         injectCaption = injectCaption.withTrimmedRight (54);
         area.removeFromTop (4);
 
+        // Level comp sits next to the OUTPUT caption.
         outputCaption = area.removeFromTop (captionHeight);
+        levelComp.setBounds (outputCaption.withTrimmedLeft (outputCaption.getWidth() - 56).withSizeKeepingCentre (56, 15));
+        outputCaption = outputCaption.withTrimmedRight (62);
         auto row = area.removeFromTop (rowHeight);
         level.setBounds (row.removeFromLeft (bigWidth));
         ceiling.setBounds (row.removeFromLeft (bigWidth));

@@ -248,3 +248,112 @@ TEST_CASE ("A migrated session saves at the current version", "[state][migration
     reloaded.setStateInformation (saved.getData(), (int) saved.getSize());
     checkDivision (reloaded, "lfo1Division", 9);
 }
+
+//==============================================================================
+namespace
+{
+    float getFloat (PluginProcessor& plugin, const juce::String& paramId)
+    {
+        return plugin.apvts.getRawParameterValue (paramId)->load();
+    }
+
+    /** Version 1 values for the halved position range and depth unit, and
+        what they become in the current version. */
+    const std::map<juce::String, double> version1Positions {
+        { "slot1Lfo1Depth", 30.0 },
+        { "slot1Lfo2Depth", -12.5 },
+        { "slot1EnvDepth", 50.0 },
+        { "slot2EnvDepth", -70.0 }, // beyond reach: clamped to -100 %
+        { "slot2InjectLfo1Depth", 30.0 }, // the inject unit stays 20 ms
+        { "slot3PosMs", 40.0 }, // outside the new range: clamped
+        { "slot3PosCycles", -3.0 },
+        { "slot4PosMs", -3.2 },
+        { "slot4PosCycles", 1.5 },
+    };
+
+    void checkPositions (PluginProcessor& plugin)
+    {
+        CHECK (getFloat (plugin, "slot1Lfo1Depth") == Approx (60.0f));
+        CHECK (getFloat (plugin, "slot1Lfo2Depth") == Approx (-25.0f));
+        CHECK (getFloat (plugin, "slot1EnvDepth") == Approx (100.0f));
+        CHECK (getFloat (plugin, "slot2EnvDepth") == Approx (-100.0f));
+        CHECK (getFloat (plugin, "slot2InjectLfo1Depth") == Approx (30.0f));
+        CHECK (getFloat (plugin, "slot3PosMs") == Approx (25.0f));
+        CHECK (getFloat (plugin, "slot3PosCycles") == Approx (-2.0f));
+        CHECK (getFloat (plugin, "slot4PosMs") == Approx (-3.2f));
+        CHECK (getFloat (plugin, "slot4PosCycles") == Approx (1.5f));
+    }
+}
+
+TEST_CASE ("A version 1 session keeps its position modulation", "[state][migration]")
+{
+    const auto version = GENERATE (1, 0);
+    CAPTURE (version);
+
+    const auto data = sessionWith (version1Positions, version);
+    PluginProcessor plugin;
+    plugin.setStateInformation (data.getData(), (int) data.getSize());
+    checkPositions (plugin);
+}
+
+TEST_CASE ("A version 1 preset keeps its position modulation", "[state][migration][preset]")
+{
+    const auto version = GENERATE (1, 0);
+    CAPTURE (version);
+
+    const auto xml = presetWith (version1Positions, version);
+    PluginProcessor plugin;
+    REQUIRE (plugin.loadPreset (*xml, presets::Identity::factory ("Test")));
+    checkPositions (plugin);
+}
+
+TEST_CASE ("A migrated depth moves the position as far as before", "[state][migration]")
+{
+    // 0.1.0: 30 % of 50 ms in Free mode, 30 % of 4 cycles in Note mode.
+    const auto data = sessionWith ({ { "slot1Lfo1Depth", 30.0 },
+                                       { "slot2On", 1.0 },
+                                       { "slot2Mode", 1.0 },
+                                       { "slot2PosCycles", 0.0 },
+                                       { "slot2Lfo1Depth", 30.0 },
+                                       { "lfo1Shape", 4.0 }, // Square: +1 in its first half
+                                       { "lfo1RateHz", 0.01 } },
+        1);
+
+    PluginProcessor plugin;
+    plugin.setStateInformation (data.getData(), (int) data.getSize());
+    plugin.prepareToPlay (48000.0, 64);
+
+    juce::AudioBuffer<float> buffer (2, 64);
+    juce::MidiBuffer midi;
+    buffer.clear();
+    plugin.processBlock (buffer, midi);
+
+    CHECK (plugin.getSlotFrame (0).positionSamples == Approx (0.3 * 50.0 * 48.0));
+    CHECK (plugin.getSlotFrame (1).positionSamples == Approx (0.3 * 4.0 * 48000.0 / 220.0)); // A3 before any note
+}
+
+TEST_CASE ("Migrating position depths in a value map", "[state][migration]")
+{
+    using stateMigration::Values;
+
+    Values values { { "slot1Lfo1Depth", 12.0 },
+        { "slot2Lfo2Depth", -51.0 },
+        { "slot3EnvDepth", std::numeric_limits<double>::quiet_NaN() },
+        { "slot4EnvDepth", 0.0 },
+        { "slot1InjectEnvDepth", 40.0 },
+        { "slot1PosMs", 40.0 } };
+
+    stateMigration::migrate (values, 1);
+
+    CHECK (values.at ("slot1Lfo1Depth") == 24.0);
+    CHECK (values.at ("slot2Lfo2Depth") == -100.0);
+    CHECK (std::isnan (values.at ("slot3EnvDepth"))); // left for the caller, which uses the default
+    CHECK (values.at ("slot4EnvDepth") == 0.0);
+    CHECK (values.at ("slot1InjectEnvDepth") == 40.0);
+    CHECK (values.at ("slot1PosMs") == 40.0); // the caller clamps
+
+    // The current version is left alone.
+    Values current { { "slot1Lfo1Depth", 12.0 } };
+    stateMigration::migrate (current, stateMigration::currentVersion);
+    CHECK (current.at ("slot1Lfo1Depth") == 12.0);
+}

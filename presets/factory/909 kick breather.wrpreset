@@ -40,6 +40,7 @@
   <p id="slot1InjectLfo1Depth" v="0"/>
   <p id="slot1InjectLfo2Depth" v="0"/>
   <p id="slot1InjectEnvDepth" v="0"/>
+  <p id="slot1LevelComp" v="0"/>
   <p id="slot2On" v="1"/>
   <p id="slot2Mode" v="0"/>
   <p id="slot2PosMs" v="-3.174414"/>
@@ -50,12 +51,13 @@
   <p id="slot2Invert" v="0"/>
   <p id="slot2CeilingDb" v="4.002245"/>
   <p id="slot2CeilingShape" v="1"/>
-  <p id="slot2Lfo1Depth" v="-7.47338"/>
-  <p id="slot2Lfo2Depth" v="0.079094"/>
-  <p id="slot2EnvDepth" v="-0.0250243"/>
+  <p id="slot2Lfo1Depth" v="-14.94676"/>
+  <p id="slot2Lfo2Depth" v="0.158188"/>
+  <p id="slot2EnvDepth" v="-0.0500485"/>
   <p id="slot2InjectLfo1Depth" v="-0.239785"/>
   <p id="slot2InjectLfo2Depth" v="-1.920857"/>
   <p id="slot2InjectEnvDepth" v="-6.60005"/>
+  <p id="slot2LevelComp" v="0"/>
   <p id="slot3On" v="0"/>
   <p id="slot3Mode" v="0"/>
   <p id="slot3PosMs" v="-0.525653"/>
@@ -66,12 +68,13 @@
   <p id="slot3Invert" v="0"/>
   <p id="slot3CeilingDb" v="4.363407"/>
   <p id="slot3CeilingShape" v="1"/>
-  <p id="slot3Lfo1Depth" v="-0.659786"/>
-  <p id="slot3Lfo2Depth" v="-0.51963"/>
-  <p id="slot3EnvDepth" v="-2.93901"/>
+  <p id="slot3Lfo1Depth" v="-1.319572"/>
+  <p id="slot3Lfo2Depth" v="-1.03926"/>
+  <p id="slot3EnvDepth" v="-5.87802"/>
   <p id="slot3InjectLfo1Depth" v="3.57313"/>
   <p id="slot3InjectLfo2Depth" v="-1.3337"/>
   <p id="slot3InjectEnvDepth" v="1.40567"/>
+  <p id="slot3LevelComp" v="0"/>
   <p id="slot4On" v="0"/>
   <p id="slot4Mode" v="0"/>
   <p id="slot4PosMs" v="1.855436"/>
@@ -82,12 +85,13 @@
   <p id="slot4Invert" v="0"/>
   <p id="slot4CeilingDb" v="12.3383"/>
   <p id="slot4CeilingShape" v="1"/>
-  <p id="slot4Lfo1Depth" v="0.18981"/>
-  <p id="slot4Lfo2Depth" v="-0.454134"/>
-  <p id="slot4EnvDepth" v="0.622026"/>
+  <p id="slot4Lfo1Depth" v="0.37962"/>
+  <p id="slot4Lfo2Depth" v="-0.90827"/>
+  <p id="slot4EnvDepth" v="1.24405"/>
   <p id="slot4InjectLfo1Depth" v="0.098913"/>
   <p id="slot4InjectLfo2Depth" v="0.09109"/>
   <p id="slot4InjectEnvDepth" v="-4.86263"/>
+  <p id="slot4LevelComp" v="0"/>
   <p id="evalDriveDb" v="8.203557"/>
   <p id="evalGritType" v="0"/>
   <p id="evalGrit" v="34.3756"/>

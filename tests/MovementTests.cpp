@@ -266,9 +266,9 @@ TEST_CASE ("Note mode: one cycle of A4 at 48 kHz is 109.09 samples", "[movement]
     CHECK (position (plugin) == Approx (109.0909 / 2.0).margin (1.0e-3));
 
     // Cycles scale it, and negative cycles look into the past.
-    setParam (plugin, "slot1PosCycles", -2.5f);
+    setParam (plugin, "slot1PosCycles", -1.5f);
     run (plugin, 1024);
-    CHECK (position (plugin) == Approx (-2.5 * 109.0909 / 2.0).margin (1.0e-3));
+    CHECK (position (plugin) == Approx (-1.5 * 109.0909 / 2.0).margin (1.0e-3));
 
     // The other slots are still in Free mode.
     CHECK (position (plugin, 1) == 0.0);
@@ -464,7 +464,7 @@ TEST_CASE ("Every note-on retriggers the envelope; it releases with the last not
     CHECK (mod.getValues().env == 0.0f);
 }
 
-TEST_CASE ("Envelope depth moves the position: 100 % is 50 ms in Free mode", "[movement][processor]")
+TEST_CASE ("Envelope depth moves the position: 100 % is 25 ms in Free mode", "[movement][processor]")
 {
     PluginProcessor plugin;
     setParam (plugin, "slot1EnvDepth", 100.0f);
@@ -482,17 +482,17 @@ TEST_CASE ("Envelope depth moves the position: 100 % is 50 ms in Free mode", "[m
 
     // End of the attack: the note arrives 32 samples into the block.
     run (plugin, 512, noteOnAt (60, 32), 512);
-    CHECK (position (plugin) == Approx (2400.0).margin (2400.0 * 0.005));
-    CHECK (position (plugin, 1) == Approx (240.0 - 1200.0).margin (2400.0 * 0.005));
+    CHECK (position (plugin) == Approx (1200.0).margin (1200.0 * 0.005));
+    CHECK (position (plugin, 1) == Approx (240.0 - 600.0).margin (1200.0 * 0.005));
 
     // Sustain.
     run (plugin, 4800 + 64);
-    CHECK (position (plugin) == Approx (1200.0).margin (0.01));
-    CHECK (position (plugin, 1) == Approx (240.0 - 600.0).margin (0.01));
+    CHECK (position (plugin) == Approx (600.0).margin (0.01));
+    CHECK (position (plugin, 1) == Approx (240.0 - 300.0).margin (0.01));
 
     // Half-way through the release, then its end.
     run (plugin, 4800, noteOffAt (60), 4800);
-    CHECK (position (plugin) == Approx (600.0).margin (1.0));
+    CHECK (position (plugin) == Approx (300.0).margin (0.5));
     run (plugin, 4800 + 64);
     CHECK (position (plugin) == 0.0);
 }
@@ -712,7 +712,7 @@ TEST_CASE ("LFO jumps are spread over 1 ms", "[movement][lfo]")
     CHECK (worst <= 2.0f / 48.0f * 1.001f);
 }
 
-TEST_CASE ("LFO depth: 100 % is 50 ms in Free mode and 4 cycles in Note mode", "[movement][processor]")
+TEST_CASE ("LFO depth: 100 % is 25 ms in Free mode and 2 cycles in Note mode", "[movement][processor]")
 {
     PluginProcessor plugin;
 
@@ -734,8 +734,8 @@ TEST_CASE ("LFO depth: 100 % is 50 ms in Free mode and 4 cycles in Note mode", "
     plugin.prepareToPlay (sampleRate, 64);
     run (plugin, 64);
 
-    CHECK (position (plugin, 0) == Approx (96.0 + 1200.0).margin (0.05));
-    CHECK (position (plugin, 1) == Approx ((1.0 + 2.0 - 1.0) * sampleRate / 220.0).margin (0.05));
+    CHECK (position (plugin, 0) == Approx (96.0 + 600.0).margin (0.05));
+    CHECK (position (plugin, 1) == Approx ((1.0 + 1.0 - 0.5) * sampleRate / 220.0).margin (0.05));
 
     // Link follows the modulated position.
     CHECK (plugin.getSlotFrame (0).injectSamples == position (plugin, 0));
@@ -743,9 +743,9 @@ TEST_CASE ("LFO depth: 100 % is 50 ms in Free mode and 4 cycles in Note mode", "
     // A depth change is smoothed over 20 ms.
     setParam (plugin, "slot1Lfo1Depth", -100.0f);
     run (plugin, 64);
-    CHECK (position (plugin, 0) > 96.0 - 2400.0 + 1000.0);
+    CHECK (position (plugin, 0) > 96.0 - 1200.0 + 500.0);
     run (plugin, 960);
-    CHECK (position (plugin, 0) == Approx (96.0 - 2400.0).margin (0.05));
+    CHECK (position (plugin, 0) == Approx (96.0 - 1200.0).margin (0.05));
 }
 
 //==============================================================================

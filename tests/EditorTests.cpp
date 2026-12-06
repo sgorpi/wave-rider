@@ -107,7 +107,7 @@ TEST_CASE ("Every parameter has a control in the editor", "[editor]")
         ++count;
     }
 
-    CHECK (count == 98);
+    CHECK (count == 102);
 }
 
 TEST_CASE ("Controls that depend on a mode show and hide", "[editor]")

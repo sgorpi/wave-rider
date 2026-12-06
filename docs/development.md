@@ -56,7 +56,7 @@ Each factory preset was signed off by ear. Change one only on purpose.
 4. Rebuild: the factory presets are compiled in.
 5. Delete the user copy, so the menu doesn't list the name twice.
 
-To add a preset, do the same with a new name and raise `factoryPresetCount` in `tests/FactoryPresetTests.cpp`. The new file must pass the `[factory]` tests: all 97 IDs, an author, a comment, a unique name, and finite output below the safety clip on full-scale noise and on a sweep.
+To add a preset, do the same with a new name and raise `factoryPresetCount` in `tests/FactoryPresetTests.cpp`. The new file must pass the `[factory]` tests: all 101 IDs, an author, a comment, a unique name, and finite output below the safety clip on full-scale noise and on a sweep.
 
 ### Adding a parameter
 

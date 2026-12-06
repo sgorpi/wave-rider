@@ -83,8 +83,8 @@ Replace `N` with the slot number, e.g. `slot1PosMs`.
 |----|------|------|-------|---------|------|-----------|
 | `slotNOn` | Slot N On | bool | — | slot 1 on, others off | — | 10 ms gain fade |
 | `slotNMode` | Slot N Mode | choice | Free / Note | Free | — | none; position glides over 20 ms |
-| `slotNPosMs` | Slot N Position | float | -50 .. +50, sym. skew | 0 | ms | 20 ms, per sample |
-| `slotNPosCycles` | Slot N Cycles | float | -4 .. +4 | -1 | cycles | 20 ms, per sample |
+| `slotNPosMs` | Slot N Position | float | -25 .. +25, sym. skew | 0 | ms | 20 ms, per sample |
+| `slotNPosCycles` | Slot N Cycles | float | -2 .. +2 | -1 | cycles | 20 ms, per sample |
 | `slotNInjectLink` | Slot N Link | bool | — | off | — | none; inject offset glides over 20 ms |
 | `slotNInjectMs` | Slot N Inject | float | -20 .. +50, sym. skew | 0 | ms | 20 ms, per sample |
 | `slotNGainDb` | Slot N Level | float | -60 .. +12 (-60 = silent) | 0 | dB | 20 ms |
@@ -97,13 +97,16 @@ Replace `N` with the slot number, e.g. `slot1PosMs`.
 | `slotNInjectLfo1Depth` | Slot N Inject LFO 1 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
 | `slotNInjectLfo2Depth` | Slot N Inject LFO 2 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
 | `slotNInjectEnvDepth` | Slot N Inject Env | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
+| `slotNLevelComp` | Slot N Level Comp | bool | — | off | — | 10 ms fade |
 
 Notes:
 - In **Free** mode the position is `slotNPosMs`. In **Note** mode it is `slotNPosCycles` times the period of the tracked note; `slotNPosMs` is ignored. Both parameters keep their values when the mode changes.
-- Modulation depth of 100 % equals the full range of the active mode: 50 ms in Free, 4 cycles in Note. Final position = base + sum of (source × depth).
+- Modulation depth of 100 % equals the full range of the active mode: 25 ms in Free, 2 cycles in Note. Final position = base + sum of (source × depth).
+- State version 1 (0.1.0) had twice these ranges, and 100 % depth was 50 ms or 4 cycles. Sessions and presets from it are migrated: depths are doubled, so the modulation stays the same (architecture.md, "State versions"). A depth above 50 % becomes 100 % and loses reach. A position outside the new range is clamped. Host automation is not migrated.
 - With **Link** on, the base of the inject offset is the final (modulated) position and `slotNInjectMs` is ignored. A perfect prediction then lands exactly where the real sample would be.
 - The **inject depths** move the inject offset the same way the position depths move the position: inject offset = base + sum of (source × depth), where the base is `slotNInjectMs`, or the final position with Link on. 100 % depth is 20 ms in both modes; Note mode does not change the unit. A moving inject offset works like a modulated delay, so an LFO here gives vibrato: the pitch swing is about 2π × rate × depth (at 5 Hz, 1 ms of depth ≈ ±54 cents).
 - The inject offset is clamped to `-lookback .. +50 ms` after the modulation is added. With Lookback at 0 ms, negative inject values act as 0, so for an even vibrato at Lookback 0 set `slotNInjectMs` at least as large as the modulation depth, plus about 0.2 ms so the read stays clear of the linear zone near the newest sample (architecture.md, "Definitions"). With Lookback 20 ms, the offset can swing around 0 and stays aligned with the dry signal.
+- **Level comp** turns the slot down as its position moves beyond the newest sample, where the fit gains level: by `sqrt (N(0) / N(p))`, with `N(p)` the fit's noise power gain at position `p`. White noise at any position is then as loud as at position 0. It only attenuates: positions at or before the newest sample, and degree 0, are not changed. It follows the modulated position, the degree and the window, and acts before the Ceiling. Off, the slot is bit-identical to one without it. Details in architecture.md, "Level comp".
 - **Ceiling** shapes the slot's value before the safety clamp and before Level. With `T` = the ceiling as a gain and `x` the fit's value:
   - `T = 16 · 10^((dB − 24) / 20)`: 16 at +24 dB, 1.01 at 0 dB, 0.064 at −24 dB. The scale is 0.08 dB off a plain dB-to-gain conversion so that the top of the range lands exactly on the ±16 safety clamp, which is what makes the default bit-identical to a slot without a ceiling.
   - `T` glides in a straight line in dB over 20 ms. A Hard/Log change crossfades the two shapes over 10 ms.
@@ -165,7 +168,7 @@ The Randomise button changes the parameters in the ticked groups. Slot groups ap
 | Inject | `slotNInjectMs` | ticked | |
 | Inject modulation | `slotNInjectLfo1Depth`, `slotNInjectLfo2Depth`, `slotNInjectEnvDepth` | ticked | |
 | Slot level | `slotNGainDb`, `slotNCeilingDb`, `slotNCeilingShape` | off | random range of the level limited to −24 .. 0 dB, so four slots cannot all jump to +12 dB; of the ceiling to −12 .. +24 dB, so a slot does not land on a quiet square wave |
-| Slot switches | `slotNMode`, `slotNInjectLink`, `slotNInvert` | off | |
+| Slot switches | `slotNMode`, `slotNInjectLink`, `slotNInvert`, `slotNLevelComp` | off | |
 | Fit | `polyDegree`, `polyWindowMs`, `preFilterHz` | off | |
 | LFO shape and rate | `lfoNRateHz`, `lfoNDivision`, `lfoNShape`, `lfoNPhase` (N = 1, 2) | off | |
 | Envelope and glide | `envAttackMs`, `envDecayMs`, `envSustain`, `envReleaseMs`, `glideMs` | off | |
@@ -182,7 +185,7 @@ The coverage test makes sure every parameter is either in exactly one group or i
 
 ## Count
 
-5 + 17 + 4 × 16 + 12 = 98 parameters.
+5 + 17 + 4 × 17 + 12 = 102 parameters.
 
 ## Reserved for later
 

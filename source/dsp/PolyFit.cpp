@@ -142,6 +142,29 @@ double PolyFit::evaluate (double x, int degree) const noexcept
     return q1;
 }
 
+double PolyFit::noisePower (double x, int degree) const noexcept
+{
+    const int d = std::clamp (degree, 0, std::clamp (windowSamples - 1, 0, maxDegree));
+    const double xc = x - centre;
+
+    // The basis by its recurrence, p[0] = 1 and p[1] = xc.
+    double previous = 1.0;
+    double current = xc;
+    double sum = inverseNorm[0];
+
+    for (int i = 1; i <= d; ++i)
+    {
+        const auto k = (size_t) i;
+        sum += current * current * inverseNorm[k];
+
+        const double next = xc * current - delta[k] * previous;
+        previous = current;
+        current = next;
+    }
+
+    return sum;
+}
+
 void PolyFit::getNormalisedCoefficients (std::span<double, numCoefficients> destination) const noexcept
 {
     for (size_t i = 0; i < numCoefficients; ++i)

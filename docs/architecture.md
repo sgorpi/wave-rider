@@ -6,7 +6,8 @@ Parameter IDs referenced here are defined in [parameters.md](parameters.md).
 
 ```
 In → Input Gain ─┬─────────────────────────────── dry ──→ Delay(L) ─────────┐
-                 └→ Pre-filter LP → PolyFit ─→ 4 × [Evaluate → Ceiling       │
+                 └→ Pre-filter LP → PolyFit ─→ 4 × [Evaluate → Level comp    │
+                                                → Ceiling                    │
                                                 → Level/Invert               │
                                                 → Inject delay, read at L + q]│
    sum of the 4 slots → Eval Shaper → Wet Mode (Normal | wet − dry) ←────────┤
@@ -37,6 +38,19 @@ For window size `W` samples, at input sample `n` the fit `P_n(x)` covers `x = 0`
 
 A constant position is a linear FIR filter (Savitzky-Golay smoothing inside the window, a high-boosting predictor beyond it). Everything non-static in the sound comes from moving `p` and `q`.
 
+### Level comp
+
+Beyond the newest sample the slot's filter gains a lot of level, and the gain grows with the degree and with `p / W`. At `p = W` with degree 3, its peak is about 40 dB above DC. Level comp (`slotNLevelComp`) turns the slot down by the extra noise gain, so that white noise at any position is as loud as at `p = 0`.
+
+- The fit's value at `p` is `h · window`, a FIR with taps `h`. With the orthonormal basis polynomials `φ_k` of the window, `‖h‖² = N(p) = Σ_{k ≤ d} φ_k(W − 1 + p)²`. This is the noise power gain. `PolyFit::noisePower` computes it with the basis recurrence the fit already has: O(d) per call, no samples needed.
+- The gain is `g = sqrt (min (1, N(0) / N(p)))`. It only attenuates. Inside the window `N(p) < N(0)`, and those positions stay as they are. A moving average (degree 0) has the same `N` everywhere, so `g = 1`.
+- `g` is computed once per slot per sample, for channel 0's fit after its input is pushed. It depends only on the window, the degree and `p`, which all channels share.
+- During a degree crossfade, `g` is computed for both degrees and mixed with the crossfade's amount. During a window crossfade, `FitPair` mixes `N` of the old and new fit, as it mixes their values.
+- Switching Level comp fades `g` in and out over 10 ms: `1 + amount × (g − 1)`. Off, the gain is exactly 1 and the slot is bit-identical to one without it.
+- `g` is smooth in `p`. Its slope is at most about `63 / W` per sample of position (degree 8, shortest window). Under fast position modulation the gain moves along with the level it compensates.
+- Level comp acts before the Ceiling, so the ceiling sees the compensated value.
+- `g` compensates the broadband level, not the shape of the response. The peak of the predictor stays; for white noise the total power matches `p = 0`.
+
 ## Modulation sources (`ModSources`)
 
 One set for the whole plugin, advanced once per sample.
@@ -50,8 +64,8 @@ A slot's position is
 
 ```
 modulation = lfo1 × depth1 + lfo2 × depth2 + env × depthEnv        (depths as −1 .. +1)
-Free:  p = posMs + modulation × 50 ms
-Note:  p = (posCycles + modulation × 4) × period
+Free:  p = posMs + modulation × 25 ms
+Note:  p = (posCycles + modulation × 2) × period
 ```
 
 A slot's inject offset uses the same sources with its own three depths:
@@ -147,7 +161,7 @@ What follows from this:
 Per sample:
 - Input gain, pre-filter, `PolyFit::update`.
 - LFO phase, envelope, glide of the note period.
-- Smoothed slot positions, inject offsets and gains; evaluation and injection.
+- Smoothed slot positions, inject offsets and gains; Level comp; evaluation and injection.
 - Shapers, mix, hard clip, output gain, safety ceiling.
 - Crossfades (degree, window, wet mode, hard clip, bypass).
 
@@ -171,7 +185,7 @@ Per channel:
 - Pre-filter state.
 
 Shared:
-- `juce::SmoothedValue` per continuous parameter (14 per slot, about 12 global).
+- `juce::SmoothedValue` per continuous parameter (17 per slot, about 12 global).
 - 2 LFO phases (unwrapped) with their phase-offset smoothers and the last transport time for jump detection, 1 ADSR, held-note stack (16 entries, fixed array), smoothed note period.
 - Scope snapshot buffers.
 - The inject kernel table, 513 × 16 floats, built in the processor's constructor.
@@ -268,7 +282,7 @@ Sessions and presets store their `stateVersion`. When a version changes what a s
 | Version | Released in | Change |
 |---|---|---|
 | 1 | 0.1.0 | First version. |
-| 2 | 0.2.0 | LFO divisions sorted by length. `lfo1Division` and `lfo2Division`, old → new index: 0→0, 1→1, 2→2, 3→4, 4→7, 5→10, 6→13, 7→15, 8→3, 9→5, 10→8, 11→11, 12→6, 13→9, 14→12, 15→14. |
+| 2 | 0.2.0 | LFO divisions sorted by length. `lfo1Division` and `lfo2Division`, old → new index: 0→0, 1→1, 2→2, 3→4, 4→7, 5→10, 6→13, 7→15, 8→3, 9→5, 10→8, 11→11, 12→6, 13→9, 14→12, 15→14. Slot positions halved: `slotNPosMs` −50 .. +50 → −25 .. +25 ms, `slotNPosCycles` −4 .. +4 → −2 .. +2, and the unit of 100 % position depth 50 ms → 25 ms, 4 → 2 cycles. `slotNLfo1Depth`, `slotNLfo2Depth` and `slotNEnvDepth` are doubled, so the modulation stays the same. A depth above 50 % is clamped to 100 % and loses reach, and a position outside the new range is clamped. |
 
 ## Randomiser
 
@@ -291,7 +305,7 @@ What presets do, the file format, the folders and the session keys are in preset
 - **`presets/PresetState.h`**: the keys of the `Preset` child of the state, in the same style as `ui/EditorState.h`.
 - **`presets/PresetFile.{h,cpp}`**: pure functions with no file system access, so they are easy to test.
   - Write the current parameters plus metadata to a `WaveRiderPreset` XML element.
-  - Parse an XML element into metadata plus a full list of 97 values in real units. Defaults fill missing IDs, unknown IDs are dropped, values are clamped, and non-finite values become defaults.
+  - Parse an XML element into metadata plus a full list of 101 values in real units. Defaults fill missing IDs, unknown IDs are dropped, values are clamped, and non-finite values become defaults.
   - Read and write a `.wrpreset` file.
 - **`presets/PresetLibrary.{h,cpp}`**: runs on the message thread only. It is constructed with the user root folder (`<Documents>/Wave Rider`), so tests can point it at a temporary folder.
   - Factory presets come from the `FactoryPresets` binary data.
