@@ -12,11 +12,21 @@ Added:
 
 - Peak comp (`peakCompDb`, 0 .. −12 dB): a bell cut at the resonance peak that the fit puts into every slot reading at or beyond the newest sample. It follows Degree and Window, and the setting is by how much the peak goes down. Off (0 dB) by default.
 
+- A second envelope (`env2AttackMs`, `env2DecayMs`, `env2Sustain`, `env2ReleaseMs`), set up as a pluck by default. Both envelopes start on every note. Each slot has an Env 2 depth for its position (`slotNEnv2Depth`) and its inject offset (`slotNInjectEnv2Depth`). The first envelope's controls are now named "Env 1".
+- Envelope curves (`envCurve`, `env2Curve`): positive segments start fast and end slow, negative ones start slow. 0 is linear, as before.
+- Slot level modulation: `slotNLevelLfo2Depth` and `slotNLevelEnv2Depth` turn a slot's level down with LFO 2 or envelope 2. Tremolo, a morph between two slots at +100 % and −100 %, or a slot that opens or ducks with each note. They never raise the level. A positive Env 2 level depth keeps the slot silent until a note arrives.
+- A light next to NOTE flashes on every MIDI note that arrives.
+- In Live, Logic and FL Studio, the editor shows the steps to send MIDI notes to Wave Rider the first time it opens. "Got it" hides them for good on that computer.
+
+Changed:
+- **The AU is now a MIDI-controlled effect** (type `aumf` instead of `aufx`), so Logic can send it notes: load it in an instrument slot and feed the audio through the side-chain. Logic projects that used the 0.1.0 AU do not find it again; load it anew.
+- The editor is larger (1400 × 890) to make room for the new controls. A saved editor size keeps its width.
+
 Fixed:
 - Fast changes of the Pre-filter no longer click in slots that read far beyond the window at a high degree. The cutoff now glides without corners, the filter follows it every sample, and the 18–20 kHz fade is an S-curve. The Pre-filter sounds the same when it is not moving.
 
 Docs:
-- README: how to send MIDI notes to Wave Rider in Ableton Live.
+- README: how to send MIDI notes to Wave Rider in Ableton Live, Logic Pro and FL Studio.
 
 ## 0.1.0
 

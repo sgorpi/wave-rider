@@ -7,6 +7,9 @@
 #include <PluginProcessor.h>
 #include <catch2/catch_test_macros.hpp>
 #include <ui/EditorState.h>
+#include <ui/RoutingHint.h>
+
+#include <set>
 
 // The editor: every parameter has a control, and the controls follow the state.
 
@@ -107,7 +110,7 @@ TEST_CASE ("Every parameter has a control in the editor", "[editor]")
         ++count;
     }
 
-    CHECK (count == 103);
+    CHECK (count == 125);
 }
 
 TEST_CASE ("Controls that depend on a mode show and hide", "[editor]")
@@ -167,13 +170,47 @@ TEST_CASE ("Controls that depend on a mode show and hide", "[editor]")
         CHECK (isShowing (*findById (editor, "lfo1RateHz")));
     }
 
+    SECTION ("the 1 and 2 buttons show one envelope at a time, in the same place")
+    {
+        auto& modulation = editor.getPanel().getModulationSection();
+        CHECK (modulation.getShownEnvelope() == 0);
+
+        const juce::StringArray first { "envAttackMs", "envDecayMs", "envSustain", "envReleaseMs", "envCurve" };
+        const juce::StringArray second { "env2AttackMs", "env2DecayMs", "env2Sustain", "env2ReleaseMs", "env2Curve" };
+
+        for (int i = 0; i < first.size(); ++i)
+        {
+            INFO (first[i]);
+            CHECK (isShowing (*findById (editor, first[i])));
+            CHECK_FALSE (isShowing (*findById (editor, second[i])));
+            CHECK (findById (editor, first[i])->getBounds() == findById (editor, second[i])->getBounds());
+        }
+
+        modulation.getEnvelopeButton (1).triggerClick();
+        settle();
+        CHECK (modulation.getShownEnvelope() == 1);
+        CHECK (modulation.getEnvelopeButton (1).getToggleState());
+        CHECK_FALSE (modulation.getEnvelopeButton (0).getToggleState());
+
+        for (int i = 0; i < first.size(); ++i)
+        {
+            INFO (second[i]);
+            CHECK_FALSE (isShowing (*findById (editor, first[i])));
+            CHECK (isShowing (*findById (editor, second[i])));
+        }
+
+        modulation.getEnvelopeButton (0).triggerClick();
+        settle();
+        CHECK (isShowing (*findById (editor, "envCurve")));
+    }
+
     SECTION ("every other control is showing")
     {
         for (auto* p : plugin.getParameters())
         {
             const auto id = dynamic_cast<juce::AudioProcessorParameterWithID*> (p)->paramID;
 
-            if (id.endsWith ("PosCycles") || id.endsWith ("Division"))
+            if (id.endsWith ("PosCycles") || id.endsWith ("Division") || id.startsWith ("env2"))
                 continue;
 
             INFO (id);
@@ -327,7 +364,7 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
         CHECK (scope.getScopeView().getRateHz() == ui::editorState::defaultScopeRateHz);
         CHECK_FALSE (scope.getFreezeButton().getToggleState());
 
-        open.editor->setSize (930, 600);
+        open.editor->setSize (1050, 668);
         scope.getFreezeButton().triggerClick();
         REQUIRE (scope.getRateBox().getItemText (0) == "Very slow");
         scope.getRateBox().setSelectedItemIndex (0, juce::sendNotificationSync);
@@ -344,8 +381,8 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
         OpenEditor open (p);
         auto& scope = open.editor->getPanel().getScopeSection();
 
-        CHECK (open.editor->getWidth() == 930);
-        CHECK (open.editor->getHeight() == 600);
+        CHECK (open.editor->getWidth() == 1050);
+        CHECK (open.editor->getHeight() == 668);
         CHECK (scope.getFreezeButton().getToggleState());
         CHECK (scope.getScopeView().isFrozen());
         CHECK (scope.getRateBox().getSelectedItemIndex() == 0);
@@ -361,6 +398,133 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
         PluginProcessor restored;
         restored.setStateInformation (data.getData(), (int) data.getSize());
         checkRestored (restored);
+    }
+}
+
+TEST_CASE ("A size saved with another aspect ratio keeps its width", "[editor]")
+{
+    PluginProcessor plugin;
+    auto editorState = ui::editorState::get (plugin.apvts.state);
+    editorState.setProperty (ui::editorState::width, 930, nullptr);
+    editorState.setProperty (ui::editorState::height, 600, nullptr);
+
+    OpenEditor open (plugin);
+    CHECK (open.editor->getWidth() == 930);
+    CHECK (open.editor->getHeight() == juce::roundToInt (930.0 * ui::MainPanel::height / ui::MainPanel::width));
+}
+
+TEST_CASE ("The note light flashes for a while after each note-on", "[editor]")
+{
+    juce::uint32 count = 5;
+    ui::NoteLight light ([&count] { return count; });
+
+    // Notes from before the light existed are not shown.
+    light.poll (1000);
+    CHECK_FALSE (light.isLit());
+
+    ++count;
+    light.poll (2000);
+    CHECK (light.isLit());
+    light.poll (2000 + ui::NoteLight::flashMs - 1);
+    CHECK (light.isLit());
+    light.poll (2000 + ui::NoteLight::flashMs);
+    CHECK_FALSE (light.isLit());
+
+    // A note during the flash starts it again; the counter may wrap.
+    count = 0xffffffff;
+    light.poll (3000);
+    count = 0;
+    light.poll (3050);
+    light.poll (3050 + ui::NoteLight::flashMs - 1);
+    CHECK (light.isLit());
+}
+
+TEST_CASE ("The note light follows the processor's note-ons", "[editor]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48000.0, 64);
+    OpenEditor open (plugin);
+    auto& light = open.editor->getPanel().getModulationSection().getNoteLight();
+
+    juce::AudioBuffer<float> buffer (2, 64);
+    buffer.clear();
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, 1.0f), 3);
+
+    const auto before = plugin.getNoteOnCount();
+    plugin.processBlock (buffer, midi);
+    CHECK (plugin.getNoteOnCount() == before + 1);
+
+    light.poll (juce::Time::getMillisecondCounter());
+    CHECK (light.isLit());
+}
+
+namespace
+{
+    struct FakeRouting : ui::routingHint::Services
+    {
+        explicit FakeRouting (ui::routingHint::Host h, std::set<juce::String>& flags) : host (h), dismissed (flags) {}
+
+        ui::routingHint::Host getHost() const override { return host; }
+        bool isDismissed (ui::routingHint::Host h) const override { return dismissed.count (ui::routingHint::getFlagKey (h)) > 0; }
+        void dismiss (ui::routingHint::Host h) override { dismissed.insert (ui::routingHint::getFlagKey (h)); }
+
+        ui::routingHint::Host host;
+        std::set<juce::String>& dismissed;
+    };
+}
+
+TEST_CASE ("The routing hint shows once per host with hard MIDI routing", "[editor][routinghint]")
+{
+    using Host = ui::routingHint::Host;
+
+    std::set<juce::String> flags; // what the settings file would hold
+    PluginProcessor plugin;
+
+    const auto openWith = [&] (Host host) {
+        OpenEditor open (plugin);
+        auto& panel = open.editor->getPanel();
+        panel.showRoutingHintIfNeeded (std::make_unique<FakeRouting> (host, flags));
+        auto* dialog = dynamic_cast<ui::MessageDialog*> (panel.getTopOverlay());
+
+        if (dialog != nullptr)
+        {
+            CHECK (dialog->getTitle() == ui::routingHint::getTitle (host));
+            CHECK (dialog->getMessage() == ui::routingHint::getSteps (host));
+            CHECK_FALSE (dialog->hasCancelButton());
+            dialog->getConfirmButton().triggerClick();
+            settle();
+            CHECK (panel.getTopOverlay() == nullptr);
+        }
+
+        return dialog != nullptr;
+    };
+
+    SECTION ("no hint in other hosts")
+    {
+        CHECK_FALSE (openWith (Host::other));
+        CHECK (flags.empty());
+    }
+
+    SECTION ("Got it stores the flag, and the hint does not come back")
+    {
+        for (const auto host : { Host::abletonLive, Host::logic, Host::flStudio })
+        {
+            CHECK (ui::routingHint::getSteps (host).isNotEmpty());
+            CHECK (openWith (host));
+            CHECK (flags.count (ui::routingHint::getFlagKey (host)) == 1);
+            CHECK_FALSE (openWith (host));
+        }
+
+        CHECK (flags.size() == 3);
+    }
+
+    SECTION ("a hint not dismissed comes back")
+    {
+        OpenEditor open (plugin);
+        open.editor->getPanel().showRoutingHintIfNeeded (std::make_unique<FakeRouting> (Host::abletonLive, flags));
+        CHECK (open.editor->getPanel().getTopOverlay() != nullptr);
+        CHECK (flags.empty());
     }
 }
 

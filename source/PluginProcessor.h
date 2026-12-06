@@ -159,6 +159,10 @@ public:
     static constexpr double scopeHistorySeconds = 0.15;
     static constexpr double scopeFutureSeconds = 0.05;
     ScopeExchange& getScopeExchange() noexcept { return scopeExchange; }
+
+    /** Counts the note-ons the audio thread has seen, wrapping around; the
+        editor's note light flashes when it changes. Any thread. */
+    juce::uint32 getNoteOnCount() const noexcept { return noteOnCount.load (std::memory_order_relaxed); }
     void addScopeViewer() noexcept { scopeViewers.fetch_add (1, std::memory_order_relaxed); }
     void removeScopeViewer() noexcept { scopeViewers.fetch_sub (1, std::memory_order_relaxed); }
 
@@ -267,13 +271,17 @@ private:
         std::atomic<float>* lfo1Depth = nullptr;
         std::atomic<float>* lfo2Depth = nullptr;
         std::atomic<float>* envDepth = nullptr;
+        std::atomic<float>* env2Depth = nullptr;
         std::atomic<float>* injectLfo1Depth = nullptr;
         std::atomic<float>* injectLfo2Depth = nullptr;
         std::atomic<float>* injectEnvDepth = nullptr;
+        std::atomic<float>* injectEnv2Depth = nullptr;
         std::atomic<float>* injectLink = nullptr;
         std::atomic<float>* injectMs = nullptr;
         std::atomic<float>* gainDb = nullptr;
         std::atomic<float>* invert = nullptr;
+        std::atomic<float>* levelLfo2Depth = nullptr;
+        std::atomic<float>* levelEnv2Depth = nullptr;
         std::atomic<float>* ceilingDb = nullptr;
         std::atomic<float>* ceilingShape = nullptr;
         std::atomic<float>* levelComp = nullptr;
@@ -295,12 +303,18 @@ private:
         std::atomic<float>* restart = nullptr;
     };
 
+    struct EnvelopeParams
+    {
+        std::atomic<float>* attackMs = nullptr;
+        std::atomic<float>* decayMs = nullptr;
+        std::atomic<float>* sustain = nullptr;
+        std::atomic<float>* releaseMs = nullptr;
+        std::atomic<float>* curve = nullptr;
+    };
+
     std::atomic<float>* glideMs = nullptr;
     std::array<LfoParams, ModSources::numLfos> lfoParams;
-    std::atomic<float>* envAttackMs = nullptr;
-    std::atomic<float>* envDecayMs = nullptr;
-    std::atomic<float>* envSustain = nullptr;
-    std::atomic<float>* envReleaseMs = nullptr;
+    std::array<EnvelopeParams, ModSources::numEnvelopes> envelopeParams;
 
     std::array<SlotParams, params::numSlots> slotParams;
     std::atomic<float>* peakCompDb = nullptr;
@@ -384,6 +398,8 @@ private:
     std::array<ScopeCapture, 4> scopeCaptures {}; // a FIFO; scopeFutureSeconds holds at most two
     int scopeCaptureFirst = 0;
     int scopeCaptureCount = 0;
+
+    std::atomic<juce::uint32> noteOnCount { 0 };
 
     std::atomic<int> scopeViewers { 0 };
     ScopeExchange scopeExchange;

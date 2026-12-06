@@ -80,7 +80,7 @@ namespace
 
     double env (const PluginProcessor& plugin)
     {
-        return (double) plugin.getModSources().getValues().env;
+        return (double) plugin.getModSources().getValues().env[0];
     }
 }
 

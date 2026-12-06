@@ -321,8 +321,10 @@ namespace ui
     MessageDialog::MessageDialog (const juce::String& dialogTitle,
         const juce::String& text,
         const juce::String& confirmText,
-        const juce::String& cancelText)
-        : Overlay (dialogTitle, 400, 150),
+        const juce::String& cancelText,
+        int width,
+        int height)
+        : Overlay (dialogTitle, width, height),
           message (text),
           confirmButton (confirmText),
           cancelButton (cancelText)

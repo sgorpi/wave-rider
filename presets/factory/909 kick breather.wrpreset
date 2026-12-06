@@ -24,6 +24,12 @@
   <p id="envDecayMs" v="200"/>
   <p id="envSustain" v="50"/>
   <p id="envReleaseMs" v="300"/>
+  <p id="envCurve" v="0"/>
+  <p id="env2AttackMs" v="1"/>
+  <p id="env2DecayMs" v="300"/>
+  <p id="env2Sustain" v="0"/>
+  <p id="env2ReleaseMs" v="300"/>
+  <p id="env2Curve" v="0"/>
   <p id="slot1On" v="1"/>
   <p id="slot1Mode" v="0"/>
   <p id="slot1PosMs" v="0"/>
@@ -32,14 +38,18 @@
   <p id="slot1InjectMs" v="2.439663"/>
   <p id="slot1GainDb" v="-11.14973"/>
   <p id="slot1Invert" v="0"/>
+  <p id="slot1LevelLfo2Depth" v="0"/>
+  <p id="slot1LevelEnv2Depth" v="0"/>
   <p id="slot1CeilingDb" v="6.26651"/>
   <p id="slot1CeilingShape" v="0"/>
   <p id="slot1Lfo1Depth" v="0"/>
   <p id="slot1Lfo2Depth" v="0"/>
   <p id="slot1EnvDepth" v="0"/>
+  <p id="slot1Env2Depth" v="0"/>
   <p id="slot1InjectLfo1Depth" v="0"/>
   <p id="slot1InjectLfo2Depth" v="0"/>
   <p id="slot1InjectEnvDepth" v="0"/>
+  <p id="slot1InjectEnv2Depth" v="0"/>
   <p id="slot1LevelComp" v="0"/>
   <p id="slot2On" v="1"/>
   <p id="slot2Mode" v="0"/>
@@ -49,14 +59,18 @@
   <p id="slot2InjectMs" v="2.991424"/>
   <p id="slot2GainDb" v="-11.15568"/>
   <p id="slot2Invert" v="0"/>
+  <p id="slot2LevelLfo2Depth" v="0"/>
+  <p id="slot2LevelEnv2Depth" v="0"/>
   <p id="slot2CeilingDb" v="4.002245"/>
   <p id="slot2CeilingShape" v="1"/>
   <p id="slot2Lfo1Depth" v="-14.94676"/>
   <p id="slot2Lfo2Depth" v="0.158188"/>
   <p id="slot2EnvDepth" v="-0.0500485"/>
+  <p id="slot2Env2Depth" v="0"/>
   <p id="slot2InjectLfo1Depth" v="-0.239785"/>
   <p id="slot2InjectLfo2Depth" v="-1.920857"/>
   <p id="slot2InjectEnvDepth" v="-6.60005"/>
+  <p id="slot2InjectEnv2Depth" v="0"/>
   <p id="slot2LevelComp" v="0"/>
   <p id="slot3On" v="0"/>
   <p id="slot3Mode" v="0"/>
@@ -66,14 +80,18 @@
   <p id="slot3InjectMs" v="1.762939"/>
   <p id="slot3GainDb" v="-11.01808"/>
   <p id="slot3Invert" v="0"/>
+  <p id="slot3LevelLfo2Depth" v="0"/>
+  <p id="slot3LevelEnv2Depth" v="0"/>
   <p id="slot3CeilingDb" v="4.363407"/>
   <p id="slot3CeilingShape" v="1"/>
   <p id="slot3Lfo1Depth" v="-1.319572"/>
   <p id="slot3Lfo2Depth" v="-1.03926"/>
   <p id="slot3EnvDepth" v="-5.87802"/>
+  <p id="slot3Env2Depth" v="0"/>
   <p id="slot3InjectLfo1Depth" v="3.57313"/>
   <p id="slot3InjectLfo2Depth" v="-1.3337"/>
   <p id="slot3InjectEnvDepth" v="1.40567"/>
+  <p id="slot3InjectEnv2Depth" v="0"/>
   <p id="slot3LevelComp" v="0"/>
   <p id="slot4On" v="0"/>
   <p id="slot4Mode" v="0"/>
@@ -83,14 +101,18 @@
   <p id="slot4InjectMs" v="2.3608"/>
   <p id="slot4GainDb" v="-11.86856"/>
   <p id="slot4Invert" v="0"/>
+  <p id="slot4LevelLfo2Depth" v="0"/>
+  <p id="slot4LevelEnv2Depth" v="0"/>
   <p id="slot4CeilingDb" v="12.3383"/>
   <p id="slot4CeilingShape" v="1"/>
   <p id="slot4Lfo1Depth" v="0.37962"/>
   <p id="slot4Lfo2Depth" v="-0.90827"/>
   <p id="slot4EnvDepth" v="1.24405"/>
+  <p id="slot4Env2Depth" v="0"/>
   <p id="slot4InjectLfo1Depth" v="0.098913"/>
   <p id="slot4InjectLfo2Depth" v="0.09109"/>
   <p id="slot4InjectEnvDepth" v="-4.86263"/>
+  <p id="slot4InjectEnv2Depth" v="0"/>
   <p id="slot4LevelComp" v="0"/>
   <p id="peakCompDb" v="0"/>
   <p id="evalDriveDb" v="8.203557"/>

@@ -32,6 +32,7 @@ public:
         injectModulation,
         slotLevel,
         slotSwitches,
+        levelModulation,
         fit,
         lfo,
         envelope,

@@ -255,25 +255,61 @@ namespace ui
         restart.setBounds (area.removeFromTop (38));
     }
 
-    ModulationSection::ModulationSection (Apvts& apvts)
+    ModulationSection::EnvelopeControls::EnvelopeControls (Apvts& apvts, int envelope)
+        : attack (apvts, envelope == 1 ? id::envAttackMs : id::env2AttackMs, "Attack"),
+          decay (apvts, envelope == 1 ? id::envDecayMs : id::env2DecayMs, "Decay"),
+          sustain (apvts, envelope == 1 ? id::envSustain : id::env2Sustain, "Sustain"),
+          release (apvts, envelope == 1 ? id::envReleaseMs : id::env2ReleaseMs, "Release"),
+          curve (apvts, envelope == 1 ? id::envCurve : id::env2Curve, "Curve")
+    {
+        curve.getSlider().setTooltip ("Curve: 0 is linear. Positive segments start fast and end slow; negative ones start slow.");
+    }
+
+    ModulationSection::ModulationSection (Apvts& apvts, NoteLight::Counter noteOnCount)
         : Section ("Modulation"),
           glide (apvts, id::glideMs, "Glide"),
+          noteLight (std::move (noteOnCount)),
           lfo1 (apvts, 1),
           lfo2 (apvts, 2),
-          attack (apvts, id::envAttackMs, "Attack"),
-          decay (apvts, id::envDecayMs, "Decay"),
-          sustain (apvts, id::envSustain, "Sustain"),
-          release (apvts, id::envReleaseMs, "Release")
+          env1 (apvts, 1),
+          env2 (apvts, 2)
     {
         setAccent (*this, colours::slot (3));
         glide.getSlider().setTooltip ("Glide: how fast the tracked note follows a new note.");
 
         addAndMakeVisible (glide);
+        addAndMakeVisible (noteLight);
         lfo1.addTo (*this);
         lfo2.addTo (*this);
 
-        for (auto* c : std::initializer_list<juce::Component*> { &attack, &decay, &sustain, &release })
-            addAndMakeVisible (c);
+        for (auto* env : { &env1, &env2 })
+            for (auto* knob : env->all())
+                addChildComponent (knob);
+
+        for (auto* button : { &env1Button, &env2Button })
+        {
+            button->setTooltip ("The envelope the knobs show. Both start on every note-on.");
+            addAndMakeVisible (button);
+        }
+
+        env1Button.onClick = [this] { showEnvelope (0); };
+        env2Button.onClick = [this] { showEnvelope (1); };
+        showEnvelope (0);
+    }
+
+    void ModulationSection::showEnvelope (int index)
+    {
+        shownEnvelope = juce::jlimit (0, 1, index);
+
+        for (auto* knob : env1.all())
+            knob->setVisible (shownEnvelope == 0);
+
+        for (auto* knob : env2.all())
+            knob->setVisible (shownEnvelope == 1);
+
+        env1Button.setToggleState (shownEnvelope == 0, juce::dontSendNotification);
+        env2Button.setToggleState (shownEnvelope == 1, juce::dontSendNotification);
+        repaint();
     }
 
     void ModulationSection::paint (juce::Graphics& g)
@@ -282,7 +318,7 @@ namespace ui
         drawCaption (g, glideCaption, "NOTE", colours::dimText);
         drawCaption (g, lfo1Caption, "LFO 1", colours::dimText);
         drawCaption (g, lfo2Caption, "LFO 2", colours::dimText);
-        drawCaption (g, envCaption, "ENVELOPE", colours::dimText);
+        drawCaption (g, envCaption, shownEnvelope == 0 ? "ENVELOPE 1" : "ENVELOPE 2", colours::dimText);
     }
 
     void ModulationSection::resized()
@@ -298,13 +334,32 @@ namespace ui
         };
 
         glide.setBounds (column (60, glideCaption).withTrimmedBottom (14));
+
+        // The note light at the end of the NOTE caption.
+        noteLight.setBounds (glideCaption.removeFromRight (12).withSizeKeepingCentre (12, 12));
+        glideCaption.removeFromRight (2);
+
         lfo1.layout (column (250, lfo1Caption));
         lfo2.layout (column (250, lfo2Caption));
 
         auto env = column (area.getWidth(), envCaption).withTrimmedBottom (14);
-        const auto cell = env.getWidth() / 4;
 
-        for (auto* knob : { &attack, &decay, &sustain, &release })
-            knob->setBounds (env.removeFromLeft (cell));
+        // The 1 and 2 buttons at the end of the caption.
+        env2Button.setBounds (envCaption.removeFromRight (26).withSizeKeepingCentre (26, 15));
+        envCaption.removeFromRight (4);
+        env1Button.setBounds (envCaption.removeFromRight (26).withSizeKeepingCentre (26, 15));
+        envCaption.removeFromRight (6);
+
+        // Both envelopes in the same place; one of them shows.
+        const auto first = env1.all();
+        const auto second = env2.all();
+        const auto cell = env.getWidth() / (int) first.size();
+
+        for (size_t i = 0; i < first.size(); ++i)
+        {
+            const auto bounds = env.removeFromLeft (cell);
+            first[i]->setBounds (bounds);
+            second[i]->setBounds (bounds);
+        }
     }
 }

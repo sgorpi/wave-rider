@@ -42,15 +42,23 @@ Notes:
 | `lfo2Shape` | LFO 2 Shape | choice | same list as LFO 1 | Triangle | — | none |
 | `lfo2Phase` | LFO 2 Phase | float | 0 .. 360 | 0 | ° | 20 ms, per sample |
 | `lfo2Restart` | LFO 2 Restart | choice | same list as LFO 1 | Song | — | none; the reset goes through the 1 ms slew |
-| `envAttackMs` | Env Attack | float | 0.1 .. 5000, log skew | 5 | ms | block |
-| `envDecayMs` | Env Decay | float | 1 .. 5000, log skew | 200 | ms | block |
-| `envSustain` | Env Sustain | float | 0 .. 100 | 50 | % | block |
-| `envReleaseMs` | Env Release | float | 1 .. 10000, log skew | 300 | ms | block |
+| `envAttackMs` | Env 1 Attack | float | 0.1 .. 5000, log skew | 5 | ms | block |
+| `envDecayMs` | Env 1 Decay | float | 1 .. 5000, log skew | 200 | ms | block |
+| `envSustain` | Env 1 Sustain | float | 0 .. 100 | 50 | % | block |
+| `envReleaseMs` | Env 1 Release | float | 1 .. 10000, log skew | 300 | ms | block |
+| `envCurve` | Env 1 Curve | float | -100 .. +100 | 0 | % | block; the running segment continues from its level |
+| `env2AttackMs` | Env 2 Attack | float | 0.1 .. 5000, log skew | 1 | ms | block |
+| `env2DecayMs` | Env 2 Decay | float | 1 .. 5000, log skew | 300 | ms | block |
+| `env2Sustain` | Env 2 Sustain | float | 0 .. 100 | 0 | % | block |
+| `env2ReleaseMs` | Env 2 Release | float | 1 .. 10000, log skew | 300 | ms | block |
+| `env2Curve` | Env 2 Curve | float | -100 .. +100 | 0 | % | block; the running segment continues from its level |
 
 Notes:
-- MIDI is monophonic, last-note priority. Every note-on retriggers the envelope; the envelope releases when the last held note is released.
+- MIDI is monophonic, last-note priority. Every note-on retriggers both envelopes; they release when the last held note is released. The envelopes react to MIDI notes only, not to the audio: without notes they stay at 0.
+- Envelope 1 defaults to a swell (5 / 200 ms / 50 % / 300 ms), envelope 2 to a pluck (1 / 300 ms / 0 % / 300 ms).
+- **Curve** shapes every segment of its envelope (attack, decay and release). 0 is linear, as in 0.1.0. Positive starts fast and ends slow ("logarithmic"); negative starts slow and ends fast ("exponential"). With `c` the curve as −1 .. +1 and `t` the time through the segment (0 .. 1), the segment covers the fraction `(1 − e^(−k t)) / (1 − e^(−k))` of its way, `k = 6 c`. At +100 % it covers 63 % in the first sixth of its time. A segment takes its full time at any curve. A retrigger, a release or a moved Curve or Sustain continues from the current level, so the envelope does not jump.
 - The note period keeps its last value when no note is held (initial value: A3, 220 Hz).
-- LFOs are bipolar (-1 .. +1); the envelope is unipolar (0 .. 1).
+- LFOs are bipolar (-1 .. +1); the envelopes are unipolar (0 .. 1).
 - While the host transport plays, the LFO phase follows the song: synced, from the song position in quarter notes; unsynced, from the song time in seconds. The same passage therefore always gets the same LFO phase, whenever Sync was switched on. With the transport stopped (or no host transport) the LFOs run free and snap back to the song on play. Details in architecture.md, "Modulation sources".
 - **Restart** sets what the LFO phase follows; Sync still sets only the rate.
   - **Song**: the transport, as described above.
@@ -93,19 +101,30 @@ Replace `N` with the slot number, e.g. `slot1PosMs`.
 | `slotNCeilingShape` | Slot N Ceiling Shape | choice | Hard / Log | Hard | — | 10 ms crossfade |
 | `slotNLfo1Depth` | Slot N LFO 1 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
 | `slotNLfo2Depth` | Slot N LFO 2 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
-| `slotNEnvDepth` | Slot N Env | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
+| `slotNEnvDepth` | Slot N Env 1 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
+| `slotNEnv2Depth` | Slot N Env 2 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
 | `slotNInjectLfo1Depth` | Slot N Inject LFO 1 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
 | `slotNInjectLfo2Depth` | Slot N Inject LFO 2 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
-| `slotNInjectEnvDepth` | Slot N Inject Env | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
+| `slotNInjectEnvDepth` | Slot N Inject Env 1 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
+| `slotNInjectEnv2Depth` | Slot N Inject Env 2 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
+| `slotNLevelLfo2Depth` | Slot N Level LFO 2 | float | -100 .. +100, linear | 0 | % | 20 ms |
+| `slotNLevelEnv2Depth` | Slot N Level Env 2 | float | -100 .. +100, linear | 0 | % | 20 ms |
 | `slotNLevelComp` | Slot N Level Comp | bool | — | off | — | 10 ms fade |
 
 Notes:
 - In **Free** mode the position is `slotNPosMs`. In **Note** mode it is `slotNPosCycles` times the period of the tracked note; `slotNPosMs` is ignored. Both parameters keep their values when the mode changes.
-- Modulation depth of 100 % equals the full range of the active mode: 25 ms in Free, 2 cycles in Note. Final position = base + sum of (source × depth).
+- Modulation depth of 100 % equals the full range of the active mode: 25 ms in Free, 2 cycles in Note. Final position = base + sum of (source × depth), over LFO 1, LFO 2, envelope 1 and envelope 2.
 - State version 1 (0.1.0) had twice these ranges, and 100 % depth was 50 ms or 4 cycles. Sessions and presets from it are migrated: depths are doubled, so the modulation stays the same (architecture.md, "State versions"). A depth above 50 % becomes 100 % and loses reach. A position outside the new range is clamped. Host automation is not migrated.
 - With **Link** on, the base of the inject offset is the final (modulated) position and `slotNInjectMs` is ignored. A perfect prediction then lands exactly where the real sample would be.
 - The **inject depths** move the inject offset the same way the position depths move the position: inject offset = base + sum of (source × depth), where the base is `slotNInjectMs`, or the final position with Link on. 100 % depth is 20 ms in both modes; Note mode does not change the unit. A moving inject offset works like a modulated delay, so an LFO here gives vibrato: the pitch swing is about 2π × rate × depth (at 5 Hz, 1 ms of depth ≈ ±54 cents).
 - The inject offset is clamped to `-lookback .. +50 ms` after the modulation is added. With Lookback at 0 ms, negative inject values act as 0, so for an even vibrato at Lookback 0 set `slotNInjectMs` at least as large as the modulation depth, plus about 0.2 ms so the read stays clear of the linear zone near the newest sample (architecture.md, "Definitions"). With Lookback 20 ms, the offset can swing around 0 and stays aligned with the dry signal.
+- **Level LFO 2** and **Level Env 2** modulate the slot's level. They only turn it down, so they add no clipping: Level stays the maximum. With `d` the depth as −1 .. +1:
+  - LFO 2: `g_lfo = 1 − |d| · (1 − sign(d) · lfo2) / 2`. At +100 % the level follows LFO 2 from silence (at −1) to full (at +1), a full tremolo. A negative depth flips the phase, so two slots at +100 % and −100 % take turns at a constant total level (a morph).
+  - Env 2, `d > 0`: `g_env = 1 − d · (1 − env2)`; the envelope opens the slot. **The slot is then silent (at +100 %) or quieter until a MIDI note arrives.**
+  - Env 2, `d < 0`: `g_env = 1 − |d| · env2`; the envelope ducks the slot.
+  - `g = g_lfo · g_env`, applied after the Ceiling together with Level and Invert, like a VCA: the ceiling's distortion does not change. At depth 0 the factor is exactly 1.
+  - Steps in the source pass through: LFO 2's 1 ms slew limit softens Square and Sample & Hold, and an attack as short as 0.1 ms clicks if you set it so.
+  - There are no level depths for LFO 1 or envelope 1.
 - **Level comp** turns the slot down as its position moves outside the window, on either side, where the fit gains level. The cut grows with the distance from the window in windows, starts softly at the edge, and is half of the fit's noise power gain in dB, so far positions still clip and distort. It only attenuates: positions inside the window, and degree 0, are not changed. It follows the base position (Position or Cycles), not the modulation, so LFO and envelope still swing the level. It follows the degree and the window, and acts before the Ceiling. Off, the slot is bit-identical to one without it. Details in architecture.md, "Level comp".
 - **Ceiling** shapes the slot's value before the safety clamp and before Level. With `T` = the ceiling as a gain and `x` the fit's value:
   - `T = 16 · 10^((dB − 24) / 20)`: 16 at +24 dB, 1.01 at 0 dB, 0.064 at −24 dB. The scale is 0.08 dB off a plain dB-to-gain conversion so that the top of the range lands exactly on the ±16 safety clamp, which is what makes the default bit-identical to a slot without a ceiling.
@@ -158,6 +177,8 @@ Notes:
 - **Scope freeze / refresh rate** (Very slow 1, Slow 5, Medium 15, Fast 30 redraws per second; default Medium) and the **editor size**: editor-only state, stored as properties of an `Editor` child of the plugin state tree, not automatable.
 - **Randomiser settings** (amount, ticked groups, ticked slots): stored as a `Randomiser` child of the plugin state tree, not automatable. See "Randomiser groups" below.
 - **Current preset** (name, source, path, modified flag): stored as a `Preset` child of the plugin state tree, not automatable. A preset file holds every parameter above except `bypass`. See presets.md.
+- **Which envelope the editor shows** (the 1 and 2 buttons): not stored; the editor opens on envelope 1.
+- **MIDI routing hint dismissed**: one flag per host, per user and machine, in a settings file in the user's application data folder. Not in the session. See architecture.md, "MIDI routing hint".
 
 ## Randomiser groups
 
@@ -166,14 +187,15 @@ The Randomise button changes the parameters in the ticked groups. Slot groups ap
 | Group | Parameters | Default | Notes |
 |-------|------------|---------|-------|
 | Position | `slotNPosMs`, `slotNPosCycles` | ticked | both, whatever the mode, so a later mode switch also lands somewhere new |
-| Position modulation | `slotNLfo1Depth`, `slotNLfo2Depth`, `slotNEnvDepth` | ticked | |
+| Position modulation | `slotNLfo1Depth`, `slotNLfo2Depth`, `slotNEnvDepth`, `slotNEnv2Depth` | ticked | |
 | Inject | `slotNInjectMs` | ticked | |
-| Inject modulation | `slotNInjectLfo1Depth`, `slotNInjectLfo2Depth`, `slotNInjectEnvDepth` | ticked | |
+| Inject modulation | `slotNInjectLfo1Depth`, `slotNInjectLfo2Depth`, `slotNInjectEnvDepth`, `slotNInjectEnv2Depth` | ticked | |
 | Slot level | `slotNGainDb`, `slotNCeilingDb`, `slotNCeilingShape` | off | random range of the level limited to −24 .. 0 dB, so four slots cannot all jump to +12 dB; of the ceiling to −12 .. +24 dB, so a slot does not land on a quiet square wave |
 | Slot switches | `slotNMode`, `slotNInjectLink`, `slotNInvert`, `slotNLevelComp` | off | |
+| Level modulation | `slotNLevelLfo2Depth`, `slotNLevelEnv2Depth` | off | |
 | Fit | `polyDegree`, `polyWindowMs`, `preFilterHz` | off | |
 | LFO shape and rate | `lfoNRateHz`, `lfoNDivision`, `lfoNShape`, `lfoNPhase` (N = 1, 2) | off | |
-| Envelope and glide | `envAttackMs`, `envDecayMs`, `envSustain`, `envReleaseMs`, `glideMs` | off | |
+| Envelope and glide | `envAttackMs`, `envDecayMs`, `envSustain`, `envReleaseMs`, `envCurve`, `env2AttackMs`, `env2DecayMs`, `env2Sustain`, `env2ReleaseMs`, `env2Curve`, `glideMs` | off | |
 | Tone | `peakCompDb`, `evalDriveDb`, `evalGritType`, `evalGrit`, `totalDriveDb`, `totalGritType`, `totalGrit` | off | random range of both drives limited to 0 .. 18 dB |
 
 Never randomised:
@@ -187,7 +209,7 @@ The coverage test makes sure every parameter is either in exactly one group or i
 
 ## Count
 
-5 + 17 + 4 × 17 + 13 = 103 parameters.
+5 + 23 + 4 × 21 + 13 = 125 parameters.
 
 ## Reserved for later
 

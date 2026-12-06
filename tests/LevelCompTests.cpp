@@ -347,7 +347,7 @@ TEST_CASE ("A slot reports its base position", "[levelcomp]")
 
     ModSources::Values mod;
     mod.lfo = { 1.0f, 0.0f };
-    mod.env = 1.0f;
+    mod.env[0] = 1.0f;
     mod.periodSamples = sampleRate / 220.0;
 
     auto frame = slot.advance (mod);

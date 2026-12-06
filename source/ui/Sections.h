@@ -6,6 +6,7 @@
 #pragma once
 
 #include "Controls.h"
+#include "NoteLight.h"
 #include "PresetBar.h"
 #include "ScopeView.h"
 
@@ -97,14 +98,23 @@ namespace ui
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ToneSection)
     };
 
-    /** Glide, the two LFOs and the envelope. An LFO shows its Rate knob with
-        Sync off and its Division with Sync on, in the same place. */
+    /** Glide with the note light, the two LFOs and the two envelopes. An
+        LFO shows its Rate knob with Sync off and its Division with Sync on,
+        in the same place. The 1 and 2 buttons choose which envelope the
+        knobs show; that choice is not saved. */
     class ModulationSection : public Section
     {
     public:
-        explicit ModulationSection (Apvts& apvts);
+        ModulationSection (Apvts& apvts, NoteLight::Counter noteOnCount);
         void paint (juce::Graphics&) override;
         void resized() override;
+
+        /** 0 for envelope 1, 1 for envelope 2. */
+        void showEnvelope (int index);
+        int getShownEnvelope() const noexcept { return shownEnvelope; }
+
+        juce::TextButton& getEnvelopeButton (int index) noexcept { return index == 0 ? env1Button : env2Button; }
+        NoteLight& getNoteLight() noexcept { return noteLight; }
 
     private:
         struct LfoControls
@@ -125,9 +135,21 @@ namespace ui
             void layout (juce::Rectangle<int> area);
         };
 
+        struct EnvelopeControls
+        {
+            EnvelopeControls (Apvts& apvts, int envelope);
+
+            Knob attack, decay, sustain, release, curve;
+
+            std::array<Knob*, 5> all() noexcept { return { &attack, &decay, &sustain, &release, &curve }; }
+        };
+
         Knob glide;
+        NoteLight noteLight;
         LfoControls lfo1, lfo2;
-        Knob attack, decay, sustain, release;
+        EnvelopeControls env1, env2;
+        juce::TextButton env1Button { "1" }, env2Button { "2" };
+        int shownEnvelope = 0;
 
         juce::Rectangle<int> glideCaption, lfo1Caption, lfo2Caption, envCaption;
 
