@@ -155,6 +155,7 @@ namespace ui
     //==============================================================================
     ToneSection::ToneSection (Apvts& apvts)
         : Section ("Tone"),
+          peakComp (apvts, id::peakCompDb, "Peak comp"),
           evalDrive (apvts, id::evalDriveDb, "Drive"),
           evalGritType (apvts, id::evalGritType, "Grit type"),
           evalGrit (apvts, id::evalGrit, "Grit"),
@@ -165,15 +166,16 @@ namespace ui
           clipLevel (apvts, id::hardClipDb, "Clip level")
     {
         setAccent (*this, colours::slot (1));
+        peakComp.getSlider().setTooltip ("Cuts the peak that the fit puts at the same frequency in every slot. It follows Degree and Window.");
 
-        for (auto* c : std::initializer_list<juce::Component*> { &evalDrive, &evalGritType, &evalGrit, &totalDrive, &totalGritType, &totalGrit, &hardClip, &clipLevel })
+        for (auto* c : std::initializer_list<juce::Component*> { &peakComp, &evalDrive, &evalGritType, &evalGrit, &totalDrive, &totalGritType, &totalGrit, &hardClip, &clipLevel })
             addAndMakeVisible (c);
     }
 
     void ToneSection::paint (juce::Graphics& g)
     {
         Section::paint (g);
-        drawCaption (g, evalCaption, "EVAL SHAPER  (sum of the slots)", colours::dimText);
+        drawCaption (g, evalCaption, "PEAK COMP AND EVAL SHAPER  (sum of the slots)", colours::dimText);
         drawCaption (g, totalCaption, "TOTAL SHAPER  (after the mix)", colours::dimText);
         drawCaption (g, clipCaption, "HARD CLIP", colours::dimText);
     }
@@ -183,22 +185,29 @@ namespace ui
         auto area = getContentBounds();
         const auto rowHeight = area.getHeight() / 3;
 
-        const auto layoutShaper = [&] (juce::Rectangle<int>& caption, Knob& drive, Choice& type, Knob& grit) {
+        // Four cells per row; the total shaper's row leaves the first one empty,
+        // so each control sits under its counterpart.
+        const auto layoutShaper = [&] (juce::Rectangle<int>& caption, Knob* peak, Knob& drive, Choice& type, Knob& grit) {
             auto row = area.removeFromTop (rowHeight);
             caption = row.removeFromTop (16);
-            const auto cell = row.getWidth() / 3;
+            const auto cell = row.getWidth() / 4;
+            const auto first = row.removeFromLeft (cell);
+
+            if (peak != nullptr)
+                peak->setBounds (first.reduced (8, 0));
+
             drive.setBounds (row.removeFromLeft (cell).reduced (8, 0));
             type.setBounds (row.removeFromLeft (cell).reduced (4, 0).withSizeKeepingCentre (cell - 8, 40));
             grit.setBounds (row.reduced (8, 0));
         };
 
-        layoutShaper (evalCaption, evalDrive, evalGritType, evalGrit);
-        layoutShaper (totalCaption, totalDrive, totalGritType, totalGrit);
+        layoutShaper (evalCaption, &peakComp, evalDrive, evalGritType, evalGrit);
+        layoutShaper (totalCaption, nullptr, totalDrive, totalGritType, totalGrit);
 
         auto row = area;
         clipCaption = row.removeFromTop (16);
-        const auto cell = row.getWidth() / 3;
-        hardClip.setBounds (row.removeFromLeft (cell).withSizeKeepingCentre (cell - 16, 24));
+        const auto cell = row.getWidth() / 4;
+        hardClip.setBounds (row.removeFromLeft (cell).withSizeKeepingCentre (cell - 8, 24));
         clipLevel.setBounds (row.removeFromLeft (cell).reduced (4, 0));
     }
 

@@ -9,6 +9,11 @@ Changed:
 Added:
 - Level comp, per slot (`slotNLevelComp`): turns a slot down as its Position (or Cycles) is set farther outside the window, where the fit gains tens of dB. Half of that gain is taken off, so some boost and clipping stays. The LFO and envelope modulation still swing the level. Off by default.
 
+- Peak comp (`peakCompDb`, 0 .. −12 dB): a bell cut at the resonance peak that the fit puts into every slot reading at or beyond the newest sample. It follows Degree and Window, and the setting is by how much the peak goes down. Off (0 dB) by default.
+
+Fixed:
+- Fast changes of the Pre-filter no longer click in slots that read far beyond the window at a high degree. The cutoff now glides without corners, the filter follows it every sample, and the 18–20 kHz fade is an S-curve. The Pre-filter sounds the same when it is not moving.
+
 Docs:
 - README: how to send MIDI notes to Wave Rider in Ableton Live.
 

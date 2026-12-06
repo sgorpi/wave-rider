@@ -58,6 +58,7 @@ PluginProcessor::PluginProcessor()
         p.ceilingShape = apvts.getRawParameterValue (params::slotId (n, params::slot::ceilingShape));
         p.levelComp = apvts.getRawParameterValue (params::slotId (n, params::slot::levelComp));
     }
+    peakCompDb = apvts.getRawParameterValue (params::id::peakCompDb);
     evalDriveDb = apvts.getRawParameterValue (params::id::evalDriveDb);
     evalGritType = apvts.getRawParameterValue (params::id::evalGritType);
     evalGrit = apvts.getRawParameterValue (params::id::evalGrit);
@@ -248,6 +249,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     hardClipAmount.reset (sampleRate, fadeSeconds);
     hardClipLevel.reset (sampleRate, gainSmoothingSeconds);
 
+    peakComp.prepare (sampleRate);
     evalShaper.prepare (sampleRate);
     totalShaper.prepare (sampleRate);
 
@@ -257,7 +259,6 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     preFilter.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
     preFilter.reset();
     maxFilterHz = (float) (0.45 * sampleRate);
-    filterCounter = 0;
 
     for (auto& slot : slots)
         slot.prepare (sampleRate);
@@ -322,10 +323,11 @@ void PluginProcessor::updateTargets (const ModSources::Transport& transport) noe
     bypassAmount.setTargetValue (bypass->load() >= 0.5f ? 1.0f : 0.0f);
     residualAmount.setTargetValue (wetMode->load() >= 0.5f ? 1.0f : 0.0f);
     mixAmount.setTargetValue (juce::jlimit (0.0f, 1.0f, mix->load() / 100.0f));
-    preFilterCutoff.setTargetValue (juce::jlimit (20.0f, preFilterOffHz, preFilterHz->load()));
+    preFilterCutoff.setTargetValue ((double) juce::jlimit (20.0f, preFilterOffHz, preFilterHz->load()));
     hardClipAmount.setTargetValue (hardClipOn->load() >= 0.5f ? 1.0f : 0.0f);
     hardClipLevel.setTargetValue (juce::Decibels::decibelsToGain (juce::jmin (0.0f, hardClipDb->load())));
 
+    peakComp.setTarget (peakCompDb->load());
     evalShaper.setTargets (evalDriveDb->load(), juce::roundToInt (evalGritType->load()), evalGrit->load());
     totalShaper.setTargets (totalDriveDb->load(), juce::roundToInt (totalGritType->load()), totalGrit->load());
 
@@ -416,11 +418,13 @@ void PluginProcessor::snapForPresetLoad() noexcept
     residualAmount.setCurrentAndTargetValue (residualAmount.getTargetValue());
     mixAmount.setCurrentAndTargetValue (mixAmount.getTargetValue());
     preFilterCutoff.setCurrentAndTargetValue (preFilterCutoff.getTargetValue());
-    preFilter.setCutoffFrequency (juce::jmin (preFilterCutoff.getTargetValue(), maxFilterHz));
+    filterCutoffInUse = (float) preFilterCutoff.getCurrentValue();
+    preFilter.setCutoffFrequency (juce::jmin (filterCutoffInUse, maxFilterHz));
     hardClipAmount.setCurrentAndTargetValue (hardClipAmount.getTargetValue());
     hardClipLevel.setCurrentAndTargetValue (hardClipLevel.getTargetValue());
     recoveryGain.setCurrentAndTargetValue (1.0f);
 
+    peakComp.snapToTarget();
     evalShaper.snapToTargets();
     totalShaper.snapToTargets();
 
@@ -645,11 +649,16 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
         const auto wetAmount = mixAmount.getNextValue();
         const auto recovery = recoveryGain.getNextValue();
 
-        const auto cutoff = preFilterCutoff.getNextValue();
-        const auto filterAmount = juce::jlimit (0.0f, 1.0f, (preFilterOffHz - cutoff) / preFilterFadeHz);
+        // Every sample while the cutoff moves: steps in the coefficients
+        // would click in a slot beyond the window.
+        const auto cutoff = (float) preFilterCutoff.getNextValue();
+        const auto filterAmount = preFilterAmount (cutoff);
 
-        if ((filterCounter++ & (filterUpdateInterval - 1)) == 0)
+        if (! juce::exactlyEqual (cutoff, filterCutoffInUse))
+        {
+            filterCutoffInUse = cutoff;
             preFilter.setCutoffFrequency (juce::jmin (cutoff, maxFilterHz));
+        }
 
         const auto lookbackFade = advanceLookbackFade();
         const auto clipAmount = hardClipAmount.getNextValue();
@@ -670,6 +679,9 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
 
         if (degreeFadeRemaining > 0)
             --degreeFadeRemaining;
+
+        // The bell follows channel 0's fit; all channels share its window.
+        peakComp.advance (fits[0], degreeFrom, degreeTo, degreeMix);
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
@@ -740,6 +752,7 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
             const auto dry = dryDelays[(size_t) ch].process (dryNow, lookbackSamples);
             const auto untouched = bypassDelays[(size_t) ch].process (in, lookbackSamples);
 
+            wet = peakComp.process (wet, ch);
             wet = evalShaper.process (wet, evalShape, ch);
             wet -= residual * dry;
 
