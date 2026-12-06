@@ -10,6 +10,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include <algorithm>
 #include <cmath>
 
 /*  One evaluation slot: reads the fit at a position and scales the result.
@@ -26,9 +27,9 @@
     the same sources with their own depths, where 100 % is 20 ms in both
     modes. It is not limited here either; the processor limits it.
 
-    Level comp scales the fit's value by levelCompensation(), so that a
-    position beyond the newest sample is no louder for white noise than
-    the newest sample itself. It acts before the ceiling.
+    Level comp scales the fit's value by levelCompensation(), which turns
+    the slot down as its base position (without modulation) moves outside
+    the window, where the fit gains level. It acts before the ceiling.
 
     The Ceiling shapes the fit's value before valueLimit and the level:
     Hard clamps it to ±T, Log maps it to T asinh (x / T). T is the ceiling
@@ -77,7 +78,16 @@ public:
         double logAmount = 0.0; // 0 = Hard, 1 = Log
         double levelCompAmount = 0.0; // 0 = off, 1 = on
         double levelComp = 1.0; // the compensation gain; the caller sets it from levelCompensation()
+
+        double basePositionSamples = 0.0; // the position without modulation, for Level comp
     };
+
+    /** Level comp cuts this fraction of the fit's noise gain, in dB. Less
+        than all of it, so part of the boost and its clipping stays. */
+    static constexpr double compStrength = 0.5;
+
+    /** Width of Level comp's soft start at the window edge, in windows. */
+    static constexpr double compKneeWindows = 0.25;
 
     void prepare (double sampleRate);
 
@@ -125,20 +135,60 @@ public:
         return from + degreeMix * (to - from);
     }
 
-    /** The gain of Level comp for this frame: sqrt (N (0) / N (p)), with N
-        the fit's noise power gain (PolyFit::noisePower) and p the position,
-        capped at 1 so that it only attenuates. Each degree of a degree
-        crossfade gets its own gain, and the two are mixed. The frame's
-        amount fades it in: exactly 1 while Level comp is off. */
+    /** How far a position lies outside a window of `windowSamples`, in
+        samples: 0 inside, from 0 (newest) back to -(W - 1) (oldest). */
+    static double distanceOutside (double positionSamples, double windowSamples) noexcept
+    {
+        if (positionSamples > 0.0)
+            return positionSamples;
+
+        const double oldest = -(windowSamples - 1.0);
+        return positionSamples < oldest ? oldest - positionSamples : 0.0;
+    }
+
+    /** The gain of Level comp for one fit and degree at a position. x is
+        the distance outside the window in windows, softened by the knee to
+        sqrt (x² + knee²) - knee, so the cut starts with zero slope. The cut
+        is `strength` times the noise law in dB:
+        g = (N (0) / N (x W))^(strength / 2), with N the fit's noise power
+        gain (PolyFit::noisePower). The law is symmetric around the window
+        centre, so it is read on the future side for both sides. Exactly 1
+        inside the window; never above 1. Strength 1 with no knee is the full
+        law, where white noise is as loud at any position as at 0. */
+    static double compGain (const RefreshingFit& fit,
+        double positionSamples,
+        int degree,
+        double strength = compStrength,
+        double knee = compKneeWindows) noexcept
+    {
+        const double window = fit.getWindowSamples();
+        const double x = distanceOutside (positionSamples, window) / window;
+
+        if (! (x > 0.0))
+            return 1.0;
+
+        const double softened = knee > 0.0 ? std::sqrt (x * x + knee * knee) - knee : x;
+        const double ratio = fit.noisePower (0.0, degree) / fit.noisePower (softened * window, degree);
+
+        // Not finite only for a non-finite position; silence is the safe answer.
+        if (! std::isfinite (ratio))
+            return 0.0;
+
+        return std::pow (juce::jlimit (0.0, 1.0, ratio), 0.5 * strength);
+    }
+
+    /** The gain of Level comp for this frame: compGain() at the base
+        position, so the modulation still swings the level. During a window
+        change the gains of the two fits are crossfaded, and during a degree
+        change the gains of the two degrees. The frame's amount fades it in:
+        exactly 1 while Level comp is off. */
     static double levelCompensation (const FitPair& fit, const Frame& frame, int degreeFrom, int degreeTo, double degreeMix) noexcept
     {
         if (frame.levelCompAmount <= 0.0)
             return 1.0;
 
         const auto gainFor = [&fit, &frame] (int degree) {
-            const double ratio = fit.noisePower (0.0, degree) / fit.noisePower (frame.positionSamples, degree);
-            // Not finite only for a non-finite position; silence is the safe answer.
-            return std::isfinite (ratio) ? std::sqrt (juce::jlimit (0.0, 1.0, ratio)) : 0.0;
+            return fit.crossfaded ([&frame, degree] (const RefreshingFit& f) { return compGain (f, frame.basePositionSamples, degree); });
         };
 
         double gain = gainFor (degreeTo);

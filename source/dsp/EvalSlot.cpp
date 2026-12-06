@@ -90,15 +90,23 @@ EvalSlot::Frame EvalSlot::advance (const ModSources::Values& mod) noexcept
     const double noteBase = cycles.getNextValue();
     const double note = noteAmount.getNextValue();
 
-    // With all depths at zero the Free position is the base to the last bit.
-    const double freePosition = freeBase + modulation * (freeDepthMs * samplesPerMs);
-    const double notePosition = (noteBase + modulation * noteDepthCycles) * mod.periodSamples;
+    // The position for a modulation amount. With all depths at zero the Free
+    // position is the base to the last bit. A mode change glides from one
+    // position to the other.
+    const auto positionFor = [&] (double amount) {
+        const double freePosition = freeBase + amount * (freeDepthMs * samplesPerMs);
+        const double notePosition = (noteBase + amount * noteDepthCycles) * mod.periodSamples;
 
-    // A mode change glides from one position to the other.
+        return note <= 0.0 ? freePosition
+                           : (note >= 1.0 ? notePosition
+                                          : freePosition + note * (notePosition - freePosition));
+    };
+
     Frame frame;
-    frame.positionSamples = note <= 0.0 ? freePosition
-                                        : (note >= 1.0 ? notePosition
-                                                       : freePosition + note * (notePosition - freePosition));
+    frame.positionSamples = positionFor (modulation);
+
+    // Level comp follows the base, so the modulation still swings the level.
+    frame.basePositionSamples = positionFor (0.0);
 
     // Link glides between the slot's own offset and its position.
     const double own = inject.getNextValue();

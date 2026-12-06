@@ -83,13 +83,28 @@ namespace
         EvalSlot::Frame frame;
         frame.gain = 1.0f;
         frame.positionSamples = positionSamples;
+        frame.basePositionSamples = positionSamples;
         frame.levelCompAmount = amount;
         return frame;
     }
 
-    double compensation (const FitPair& fit, double positionSamples, int degree)
+    struct Curve
     {
-        return EvalSlot::levelCompensation (fit, frameAt (positionSamples), degree, degree, 1.0);
+        double strength = EvalSlot::compStrength;
+        double knee = EvalSlot::compKneeWindows;
+    };
+
+    /** The full noise law with no knee: sqrt (N (0) / N (p)). */
+    constexpr Curve fullLaw { 1.0, 0.0 };
+
+    double compensation (const FitPair& fit, double positionSamples, int degree, Curve curve = {})
+    {
+        return fit.crossfaded ([&] (const RefreshingFit& f) { return EvalSlot::compGain (f, positionSamples, degree, curve.strength, curve.knee); });
+    }
+
+    double toDb (double gain)
+    {
+        return 20.0 * std::log10 (gain);
     }
 }
 
@@ -133,45 +148,118 @@ TEST_CASE ("Level comp only attenuates, and is exactly 1 where it does nothing",
 
     SECTION ("off")
     {
-        for (const auto p : { -50.0, 0.0, 96.0, 1200.0 })
+        for (const auto p : { -500.0, -50.0, 0.0, 96.0, 1200.0 })
             CHECK (EvalSlot::levelCompensation (fit, frameAt (p, 0.0), degree, degree, 1.0) == 1.0);
     }
 
-    SECTION ("at and before the newest sample")
+    SECTION ("inside the window, from the oldest to the newest sample")
     {
         for (const auto p : { -95.0, -48.0, -10.5, -1.0, 0.0 })
             CHECK (compensation (fit, p, degree) == 1.0);
     }
 
-    SECTION ("beyond the newest sample")
+    SECTION ("outside the window, on both sides")
     {
-        double previous = 1.0;
-
-        for (const auto p : { 1.0, 10.0, 48.0, 96.0, 288.0, 1200.0 })
+        for (const auto oldest : { false, true })
         {
-            CAPTURE (p);
-            const auto g = compensation (fit, p, degree);
+            double previous = 1.0;
 
-            if (degree == 0)
+            for (const auto distance : { 1.0, 10.0, 48.0, 96.0, 288.0, 1200.0 })
             {
-                // A moving average has the same noise gain everywhere.
-                CHECK (g == Approx (1.0));
-            }
-            else
-            {
-                CHECK (g < previous);
-                CHECK (g > 0.0);
-            }
+                const auto p = oldest ? -95.0 - distance : distance;
+                CAPTURE (p);
+                const auto g = compensation (fit, p, degree);
 
-            previous = g;
+                if (degree == 0)
+                {
+                    // A moving average has the same noise gain everywhere.
+                    CHECK (g == Approx (1.0));
+                }
+                else
+                {
+                    CHECK (g < previous);
+                    CHECK (g > 0.0);
+                }
+
+                previous = g;
+            }
+        }
+    }
+
+    SECTION ("strength 0 does nothing")
+    {
+        for (const auto p : { -500.0, 1.0, 1200.0 })
+            CHECK (compensation (fit, p, degree, { 0.0, 0.25 }) == 1.0);
+    }
+}
+
+TEST_CASE ("Level comp is the same distance before and after the window", "[levelcomp]")
+{
+    const auto degree = GENERATE (1, 3, 8);
+    const auto window = GENERATE (10, 96);
+    CAPTURE (degree, window);
+    const auto fit = fitOf (window);
+
+    for (const auto distance : { 0.5, 3.0, 0.4 * window, 1.0 * window, 3.0 * window })
+    {
+        CAPTURE (distance);
+        CHECK (compensation (fit, -(window - 1.0) - distance, degree) == Approx (compensation (fit, distance, degree)).epsilon (1.0e-9));
+    }
+}
+
+TEST_CASE ("Level comp strength is a fraction of the noise law in dB", "[levelcomp]")
+{
+    const auto degree = GENERATE (1, 3, 5, 8);
+    CAPTURE (degree);
+    const auto fit = fitOf (96);
+
+    for (const auto p : { 24.0, 96.0, 288.0 })
+    {
+        CAPTURE (p);
+
+        // The full law with no knee is sqrt (N (0) / N (p)).
+        const auto& active = fit.getActiveFit();
+        const auto law = std::sqrt (active.noisePower (95.0, degree) / active.noisePower (95.0 + p, degree));
+        CHECK (compensation (fit, p, degree, fullLaw) == Approx (law).epsilon (1.0e-6));
+
+        for (const auto strength : { 0.25, 0.5, 0.75 })
+        {
+            CAPTURE (strength);
+            CHECK (toDb (compensation (fit, p, degree, { strength, 0.0 })) == Approx (strength * toDb (law)).epsilon (1.0e-6));
         }
     }
 }
 
+TEST_CASE ("The knee makes the cut start with zero slope", "[levelcomp]")
+{
+    const auto degree = GENERATE (1, 3, 8);
+    CAPTURE (degree);
+    const auto fit = fitOf (96);
+    const Curve noKnee { 0.5, 0.0 };
+    const Curve knee { 0.5, 0.25 };
+
+    // A tenth of a sample outside: the law has its full slope, the knee almost none.
+    for (const auto p : { 0.1, -95.1 })
+    {
+        CAPTURE (p);
+        const auto hard = toDb (compensation (fit, p, degree, noKnee));
+        const auto soft = toDb (compensation (fit, p, degree, knee));
+        CHECK (hard < 0.0);
+        CHECK (soft > 0.01 * hard);
+    }
+
+    // Far out the knee shifts the law by about its width: the cut is a bit smaller.
+    const auto farHard = toDb (compensation (fit, 288.0, degree, noKnee));
+    const auto farSoft = toDb (compensation (fit, 288.0, degree, knee));
+    CHECK (farSoft > farHard);
+    CHECK (farSoft < 0.9 * farHard);
+}
+
 TEST_CASE ("Level comp changes smoothly with the position", "[levelcomp]")
 {
-    // The steepest slope of g, measured with numpy over degrees 1 .. 8 and
-    // windows from degree + 2 samples up, is 63 / W per sample of position.
+    // The steepest slope of the full law, measured with numpy over degrees
+    // 1 .. 8 and windows from degree + 2 samples up, is 63 / W per sample of
+    // position. A knee and a lower strength only make it gentler.
     const auto degree = GENERATE (range (1, 9));
     const auto window = GENERATE_COPY (degree + 2, 20, 96);
     CAPTURE (degree, window);
@@ -180,28 +268,110 @@ TEST_CASE ("Level comp changes smoothly with the position", "[levelcomp]")
     constexpr double step = 0.05;
     const double bound = 70.0 / window * step;
 
-    double previous = compensation (fit, -(window - 1.0), degree);
-    double worst = 0.0;
-
-    for (double p = -(window - 1.0) + step; p < 1200.0; p += step)
+    for (const auto& settings : { fullLaw, Curve {} })
     {
-        const auto g = compensation (fit, p, degree);
-        worst = std::max (worst, std::abs (g - previous));
-        previous = g;
-    }
+        double previous = compensation (fit, -1200.0, degree, settings);
+        double worst = 0.0;
 
-    CHECK (worst <= bound);
+        for (double p = -1200.0 + step; p < 1200.0; p += step)
+        {
+            const auto g = compensation (fit, p, degree, settings);
+            worst = std::max (worst, std::abs (g - previous));
+            previous = g;
+        }
+
+        CHECK (worst <= bound);
+    }
 }
 
-TEST_CASE ("With Level comp, white noise beyond the window is as loud as at the newest sample", "[levelcomp][processor]")
+TEST_CASE ("With the full law, white noise outside the window is as loud as at the newest sample", "[levelcomp]")
 {
     const auto degree = GENERATE (1, 3, 5, 8);
+    CAPTURE (degree);
+
+    auto fit = fitOf (96);
+    juce::Random random (23);
+
+    // RMS of the fit's value at 0 and at a few positions on both sides.
+    const std::array<double, 4> positions { 96.0, 288.0, -95.0 - 96.0, -95.0 - 288.0 };
+    double atZero = 0.0;
+    std::array<double, 4> sums {};
+
+    for (int i = 0; i < 48000; ++i)
+    {
+        fit.push (random.nextDouble() * 2.0 - 1.0);
+
+        if (i < 96)
+            continue;
+
+        atZero += juce::square (fit.evaluate (0.0, degree));
+
+        for (size_t n = 0; n < positions.size(); ++n)
+            sums[n] += juce::square (fit.evaluate (positions[n], degree));
+    }
+
+    for (size_t n = 0; n < positions.size(); ++n)
+    {
+        CAPTURE (positions[n]);
+        const auto compensatedDb = 10.0 * std::log10 (sums[n] / atZero) + toDb (compensation (fit, positions[n], degree, fullLaw));
+        CHECK (compensatedDb == Approx (0.0).margin (0.5));
+    }
+}
+
+TEST_CASE ("Level comp follows the base position, not the modulation", "[levelcomp]")
+{
+    const auto fit = fitOf (96);
+
+    auto frame = frameAt (10.0);
+    frame.basePositionSamples = 288.0;
+    CHECK (EvalSlot::levelCompensation (fit, frame, 3, 3, 1.0) == Approx (compensation (fit, 288.0, 3)).epsilon (1.0e-12));
+
+    frame.basePositionSamples = -20.0;
+    frame.positionSamples = 600.0;
+    CHECK (EvalSlot::levelCompensation (fit, frame, 3, 3, 1.0) == 1.0);
+}
+
+TEST_CASE ("A slot reports its base position", "[levelcomp]")
+{
+    EvalSlot slot;
+    slot.prepare (sampleRate);
+
+    EvalSlot::Targets targets;
+    targets.on = true;
+    targets.positionMs = 1.0f;
+    targets.positionCycles = 1.5f;
+    targets.lfo1DepthPercent = 20.0f;
+    targets.envDepthPercent = -10.0f;
+    slot.setTargets (targets);
+    slot.snapToTargets();
+
+    ModSources::Values mod;
+    mod.lfo = { 1.0f, 0.0f };
+    mod.env = 1.0f;
+    mod.periodSamples = sampleRate / 220.0;
+
+    auto frame = slot.advance (mod);
+    CHECK (frame.positionSamples == Approx ((1.0 + 5.0 - 2.5) * 48.0));
+    CHECK (frame.basePositionSamples == Approx (48.0));
+
+    // In Note mode the base is the cycles times the period.
+    targets.noteMode = true;
+    slot.setTargets (targets);
+    slot.snapToTargets();
+    frame = slot.advance (mod);
+    CHECK (frame.basePositionSamples == Approx (1.5 * sampleRate / 220.0));
+}
+
+TEST_CASE ("In the plugin, Level comp keeps part of the boost and lets the LFO swing", "[levelcomp][processor]")
+{
+    const auto degree = GENERATE (1, 3);
     CAPTURE (degree);
 
     const auto input = makeNoise (blockSize * 200, 0.05f);
     constexpr int settle = blockSize * 20;
 
-    // Window 2 ms = 96 samples: positions 0, W and 3 W.
+    // Window 2 ms = 96 samples: one window beyond the newest sample, and
+    // one window before the oldest.
     const auto levelAt = [&input, degree] (float positionMs, bool comp) {
         PluginProcessor plugin;
         setParam (plugin, "polyDegree", (float) degree);
@@ -214,12 +384,45 @@ TEST_CASE ("With Level comp, white noise beyond the window is as loud as at the 
     const auto reference = levelAt (0.0f, true);
     CHECK (levelAt (0.0f, false) == reference);
 
-    for (const auto positionMs : { 2.0f, 6.0f })
+    for (const auto positionMs : { 2.0f, -2.0f - 95.0f / 48.0f })
     {
         CAPTURE (positionMs);
-        CHECK (levelAt (positionMs, true) == Approx (reference).margin (1.0));
-        CHECK (levelAt (positionMs, false) > reference + 6.0);
+        const auto on = levelAt (positionMs, true);
+        const auto off = levelAt (positionMs, false);
+        CHECK (on < off - 2.0);
+        CHECK (on > reference + 2.0);
     }
+
+    // With an LFO on the position the gain stays put, so the level swings.
+    PluginProcessor plugin;
+    setParam (plugin, "slot1PosMs", 2.0f);
+    setParam (plugin, "slot1Lfo1Depth", 8.0f); // ±2 ms
+    setParam (plugin, "slot1LevelComp", 1.0f);
+    setParam (plugin, "lfo1RateHz", 5.0f);
+    plugin.prepareToPlay (sampleRate, 64);
+
+    juce::AudioBuffer<float> buffer (2, 64);
+    juce::MidiBuffer midi;
+    double lo = 1.0, hi = 0.0, nearest = 1.0e9, farthest = -1.0e9;
+
+    for (int b = 0; b < 750; ++b) // 1 s
+    {
+        buffer.clear();
+        plugin.processBlock (buffer, midi);
+
+        if (b >= 150)
+        {
+            const auto& frame = plugin.getSlotFrame (0);
+            lo = std::min (lo, frame.levelComp);
+            hi = std::max (hi, frame.levelComp);
+            nearest = std::min (nearest, frame.positionSamples);
+            farthest = std::max (farthest, frame.positionSamples);
+        }
+    }
+
+    CHECK (farthest - nearest > 150.0);
+    CHECK (hi - lo < 1.0e-9);
+    CHECK (hi < 1.0);
 }
 
 TEST_CASE ("Level comp at or before the newest sample is bit-identical to off", "[levelcomp][processor]")
@@ -322,6 +525,7 @@ TEST_CASE ("Level comp does not allocate", "[levelcomp][processor]")
     {
         if (b == 10)
             setParam (plugin, "polyDegree", 7.0f);
+
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 512; ++i)
