@@ -269,7 +269,7 @@ juce::StringArray Randomiser::parametersIn (Group group, int slot)
         }
 
         case Group::envelope: return { id::envAttackMs, id::envDecayMs, id::envSustain, id::envReleaseMs, id::glideMs };
-        case Group::tone: return { id::evalDriveDb, id::evalGritType, id::evalGrit, id::totalDriveDb, id::totalGritType, id::totalGrit };
+        case Group::tone: return { id::peakCompDb, id::evalDriveDb, id::evalGritType, id::evalGrit, id::totalDriveDb, id::totalGritType, id::totalGrit };
     }
 
     return {};

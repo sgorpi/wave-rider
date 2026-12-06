@@ -46,6 +46,7 @@ namespace params
         inline constexpr auto envReleaseMs = "envReleaseMs";
 
         // Tone and output
+        inline constexpr auto peakCompDb = "peakCompDb";
         inline constexpr auto evalDriveDb = "evalDriveDb";
         inline constexpr auto evalGritType = "evalGritType";
         inline constexpr auto evalGrit = "evalGrit";

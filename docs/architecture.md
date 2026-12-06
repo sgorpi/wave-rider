@@ -10,14 +10,15 @@ In → Input Gain ─┬──────────────────�
                                                 → Ceiling                    │
                                                 → Level/Invert               │
                                                 → Inject delay, read at L + q]│
-   sum of the 4 slots → Eval Shaper → Wet Mode (Normal | wet − dry) ←────────┤
+   sum of the 4 slots → Peak comp → Eval Shaper                              │
+                      → Wet Mode (Normal | wet − dry) ←──────────────────────┤
                                                     → Mix with dry ←─────────┘
    → Total Shaper → Hard Clip (optional) → Output Gain → Safety Ceiling → Out
 ```
 
 `L` is the Lookback in samples and is the latency reported to the host. The bypass path is the untouched input delayed by `L` as well, so a bypassed plugin stays aligned with the latency the host compensates for.
 
-The pre-filter is a 12 dB/oct state-variable low-pass. So that it is truly out of the path at its default, its output is blended with its input over the top of the range: fully filtered up to 18 kHz, fully unfiltered at 20 kHz. Without this, the filter's phase shift at 20 kHz alone would limit the Residual null to about 30 dB at 1 kHz.
+The pre-filter is a 12 dB/oct state-variable low-pass; see "Pre-filter" below. Peak comp acts on the sum of the slots, before the Eval Shaper, so it does not touch the dry signal, which has no peak to cut.
 
 Mix is computed as `dry × (1 − mix) + wet × mix`, which is exact at both ends.
 
@@ -54,6 +55,39 @@ Outside the window the slot's filter gains a lot of level. The gain grows with t
 - `g` is smooth in the position. Its slope is at most about `63 / W` per sample of position (full law, degree 8, shortest window); the knee and `s < 1` make it gentler.
 - Level comp acts before the Ceiling, so the ceiling sees the compensated value.
 - `s` and `x₀` were set by ear: half the law still leaves clipping and distortion at far positions, and the knee removes the drop right at the window edge.
+
+### Peak comp
+
+A slot at a fixed position is a FIR filter. Inside the window (`p < 0`) it is a low-pass with no peak. At and beyond the newest sample it is a band-pass-like boost, with its peak at `f = c(d) / W`. The frequency depends only on the degree and the window, not on the position, so all slots share it. The height depends only on the degree and `p / W`. Peak comp (`peakCompDb`, `source/dsp/PeakComp.{h,cpp}`) is a bell cut at that frequency on the sum of the slots.
+
+| Degree | `c(d) = f W` | Q of the peak at `p = W` | peak above DC at `p` = 0 | ½W | 1W | 3W | Q of the bell |
+|---|---|---|---|---|---|---|---|
+| 1 | 0.655 | 0.92 | +2.8 dB | +8.5 | +11.9 | +19.2 | 0.33 |
+| 2 | 1.065 | 1.40 | +5.0 | +18.7 | +26.1 | +41.0 | 0.59 |
+| 3 | 1.442 | 1.79 | +6.4 | +29.3 | +40.6 | +63.1 | 0.74 |
+| 4 | 1.805 | 2.13 | +7.4 | +40.1 | +55.3 | +85.4 | 0.78 |
+| 5 | 2.159 | 2.46 | +7.9 | +51.0 | +70.1 | +107.9 | 0.83 |
+| 6 | 2.509 | 2.72 | +8.0 | +62.0 | +85.1 | +130.4 | 0.86 |
+| 7 | 2.854 | 3.02 | +7.8 | +73.1 | +100.0 | +152.9 | 0.88 |
+| 8 | 3.197 | 3.28 | +7.3 | +84.2 | +115.0 | +175.5 | 0.90 |
+
+`c(d)` is measured at `p = W` with a window of 480 samples; from `p = ½W` outwards it changes by less than 1 %, and with the window by less than 1 % above 20 samples. At `p = 0` the peak sits up to 13 % higher. `tests/PeakCompTests.cpp` measures `c(d)` on `PolyFit`'s own taps, so the table cannot drift from the fit.
+
+- The bell is the symmetric (RBJ) peaking shape, `H(s) = (s² + s A / Q + 1) / (s² + s / (A Q) + 1)` with `A = 10^(cut / 40)`, built as a TPT state-variable filter: damping `k = 1 / (Q A)`, output `x + k (A² − 1) × bandpass`. It stays stable while its frequency moves. At 0 dB the output is the input, bit for bit; the filter runs anyway, so its state is valid when the cut fades in.
+- Q is not the peak's own Q. The bell's Q is its bandwidth at half the cut in dB, and the peak is steeper than a second-order resonance. With the peak's Q, −12 dB lowered the peak by only 6–8 dB (and by 5 dB with the form `x + (g − 1) × bandpass`). The bell's Q is fitted per degree so that the cut is by how much the peak goes down: at −6 dB by 6.0 dB, at −12 dB by 11.6–12.0 dB, for every degree and every position from `½W` outwards. The exception is degree 1 at `½W`, where the peak is only 8.5 dB above DC: there the response becomes flat at −8.5 dB.
+- The bells are wide (Q 0.33–0.90): they also take some level from the slots' neighbouring frequencies. With white noise, a slot at `p = W` drops by about 6 dB at −12 dB.
+- A moving average (degree 0) has no peak, so the cut is 0 there. During a degree crossfade the cut is mixed with the crossfade's amount.
+- The frequency follows the fit being read. During a window crossfade it glides in log frequency between the old and the new window (`FitPair::crossfaded`); during a degree crossfade, between the two degrees, and Q with it. It is updated every 32 samples; the cut (20 ms ramp in dB) every sample.
+- The frequency is limited to 0.45 × the sample rate. With the window at least `degree + 2` samples it never gets there (at most 0.32), so this is only a guard.
+
+### Pre-filter
+
+- A 12 dB/oct state-variable low-pass (`juce::dsp::StateVariableTPTFilter`).
+- So that it is truly out of the path at its default, its output is blended with its input over the top of the range: fully filtered up to 18 kHz, fully unfiltered at 20 kHz, along `6t⁵ − 15t⁴ + 10t³`. Without the blend, the filter's phase shift at 20 kHz alone would limit the Residual null to about 30 dB at 1 kHz.
+- The cutoff glides to a new value through four one-pole stages in log frequency (`LogGlide`), within 1 % after 20 ms. The filter's coefficients are set on every sample while it moves.
+- Why: beyond the window, a high-degree slot boosts high frequencies by tens of dB (see "Peak comp"). It turns any corner in the filter's movement into a click. Measured with `[.prefiltersweep]`: a quiet sine chord (110–220 Hz), the cutoff automated once per block, the loudest 32-sample frame above 5 kHz relative to the output's RMS. At degree 8, 1 ms beyond the newest sample (2 ms window), a fast sweep (20 kHz ↔ 200 Hz four times a second) or jumps between 300 Hz and 5 kHz gave −22 to −29 dB. The coefficients were then updated every 32 samples, with a linear 20 ms ramp and a linear blend. Now they give −73 to −77 dB, the same as with the cutoff fixed. Degree 3 is at about −107 dB. Each of the three changes had a share: the 32-sample steps, the corners where a ramp starts and stops (worst with large blocks), and the corners of the blend when a sweep crosses 18–20 kHz fast.
+- The block size does not matter from 32 to 512 samples.
+- What remains is the fit itself. At degree 8 a full window ahead (+115 dB at the peak), even small, smooth changes in the input become loud high frequencies. With 2048-sample blocks and four full sweeps per second, degree 8 at 1 ms still reads about −54 dB. Peak comp and Level comp tame it, and a lower degree avoids it.
 
 ## Modulation sources (`ModSources`)
 
@@ -163,9 +197,10 @@ What follows from this:
 ## Per-sample vs per-block
 
 Per sample:
-- Input gain, pre-filter, `PolyFit::update`.
+- Input gain, pre-filter (and its coefficients, while the cutoff moves), `PolyFit::update`.
 - LFO phase, envelope, glide of the note period.
 - Smoothed slot positions, inject offsets and gains; Level comp; evaluation and injection.
+- Peak comp: the cut every sample, its frequency and Q every 32 samples.
 - Shapers, mix, hard clip, output gain, safety ceiling.
 - Crossfades (degree, window, wet mode, hard clip, bypass).
 
@@ -186,7 +221,7 @@ Per channel:
 - 4 × `PolyFit` (see "Changing the window, and numerical drift"), each with a history ring of `maxWindowSamples` doubles.
 - Two delay lines of `maxLookbackSamples` (20 ms): the dry signal after the input gain, and the untouched input for bypass. Both are `SampleDelay`, a plain whole-sample ring; `juce::dsp::DelayLine` was not needed.
 - 4 × `InjectDelay`, one per slot: `maxLookbackSamples + maxInjectSamples (50 ms) + 10` floats, rounded up to a power of two (8192 at 48 kHz, 16384 at 192 kHz).
-- Pre-filter state.
+- Pre-filter state; Peak comp state (two doubles).
 
 Shared:
 - `juce::SmoothedValue` per continuous parameter (17 per slot, about 12 global).
@@ -247,7 +282,7 @@ Not built yet (see roadmap.md): so far no aliasing has been heard that bothers. 
 **Why the polynomial is not evaluated at the higher rate.** Evaluating `P_n` at sub-sample positions adds no information, because the fit only knows the base-rate input. It works like a crude polynomial interpolator. `P_n` read one sample ahead does not equal `P_{n+1}` at the same moment, so the sub-sampled signal steps at every base sample. That puts images at multiples of the base rate, and the shaper then mixes them back down. A proper half-band upsampler is cleaner, and cheaper than four slots × M evaluations.
 
 **Design:**
-- Upsample the summed slots and the dry signal. Run eval shaper → wet mode → mix → total shaper → hard clip at M×, then downsample. The fit, the slots, the inject delays, the output gain and the safety ceiling stay at the base rate.
+- Upsample the summed slots (after Peak comp) and the dry signal. Run eval shaper → wet mode → mix → total shaper → hard clip at M×, then downsample. The fit, the slots, the inject delays, the output gain and the safety ceiling stay at the base rate.
 - Linear-phase FIR half-band filters (`juce::dsp::Oversampling`), so dry and wet stay phase-aligned and the Residual null holds. The filter latency, which `getLatencyInSamples()` reports as fractional, is added to the reported latency on top of Lookback. A dry path that bypasses the oversampled section gets a matching fractional delay.
 - `oversampling`: Off / 2× / 4×, default Off, not automatable. Off keeps the default plugin zero-latency and bit-transparent (done-criterion 1 in brief.md). All grit types are oversampled alike.
 - Expected cost: the shapers are about 0.12 ms of the 0.32 ms per 512-sample stereo block, so 4× comes to roughly 5–8 % of real time in total.
@@ -309,7 +344,7 @@ What presets do, the file format, the folders and the session keys are in preset
 - **`presets/PresetState.h`**: the keys of the `Preset` child of the state, in the same style as `ui/EditorState.h`.
 - **`presets/PresetFile.{h,cpp}`**: pure functions with no file system access, so they are easy to test.
   - Write the current parameters plus metadata to a `WaveRiderPreset` XML element.
-  - Parse an XML element into metadata plus a full list of 101 values in real units. Defaults fill missing IDs, unknown IDs are dropped, values are clamped, and non-finite values become defaults.
+  - Parse an XML element into metadata plus a full list of 102 values in real units. Defaults fill missing IDs, unknown IDs are dropped, values are clamped, and non-finite values become defaults.
   - Read and write a `.wrpreset` file.
 - **`presets/PresetLibrary.{h,cpp}`**: runs on the message thread only. It is constructed with the user root folder (`<Documents>/Wave Rider`), so tests can point it at a temporary folder.
   - Factory presets come from the `FactoryPresets` binary data.
@@ -437,6 +472,8 @@ source/
   dsp/InjectDelay.{h,cpp}     per-slot delay read at L + q with a windowed-sinc kernel
   dsp/SampleDelay.h           whole-sample delay for the dry and bypass paths
   dsp/ModSources.{h,cpp}      LFOs, ADSR, note stack, glide
+  dsp/PeakComp.{h,cpp}        bell cut at the fit's peak, on the sum of the slots
+  dsp/LogGlide.h              corner-free smoother for the pre-filter's cutoff
   dsp/Shaper.{h,cpp}          drive, grit function table, tanh, DC blocker
   dsp/ScopeSnapshot.h         audio → editor exchange
   ui/OceanLookAndFeel.{h,cpp} colours and drawing of knobs, buttons, boxes

@@ -41,6 +41,7 @@ Tags that start with `.` do not run by default. Run them by tag:
 | `[.fitsurvey]` | Prints the drift of `FitPair` with and without the refresh. |
 | `[.factorylevels]` | Prints each factory preset's RMS against Init and its peak, on noise and on a sweep. A help for balancing levels by ear. |
 | `[.writefactory]` | Rewrites the factory presets. See "Changing a factory preset". |
+| `[.prefiltersweep]` | Prints the high-frequency artifacts of fast pre-filter sweeps, per degree, position and block size. See architecture.md, "Pre-filter". |
 | `[.screenshot]` | Writes `docs/images/wave-rider.png` for the README: Tidal Flange on a sawtooth chord, at 2×. Run it from the repository root. |
 | `[.layoutshot]` | Renders the editor with a few slots on to `$WAVE_RIDER_SCREENSHOT` (a `.png` path). `WAVE_RIDER_SCREENSHOT_SCALE=2` for a sharper image; `WAVE_RIDER_SCREENSHOT_OVERLAY=saveas`, `rename` or `replace` opens that preset overlay. |
 
@@ -56,7 +57,7 @@ Each factory preset was signed off by ear. Change one only on purpose.
 4. Rebuild: the factory presets are compiled in.
 5. Delete the user copy, so the menu doesn't list the name twice.
 
-To add a preset, do the same with a new name and raise `factoryPresetCount` in `tests/FactoryPresetTests.cpp`. The new file must pass the `[factory]` tests: all 101 IDs, an author, a comment, a unique name, and finite output below the safety clip on full-scale noise and on a sweep.
+To add a preset, do the same with a new name and raise `factoryPresetCount` in `tests/FactoryPresetTests.cpp`. The new file must pass the `[factory]` tests: all 102 IDs, an author, a comment, a unique name, and finite output below the safety clip on full-scale noise and on a sweep.
 
 ### Adding a parameter
 
@@ -92,6 +93,8 @@ Short notes from building the plugin. Each points to where the design is describ
 - MIDI is read from the raw bytes; building a `juce::MidiMessage` from a long SysEx allocates. architecture.md, "Per-sample vs per-block".
 - The inject offset is a read-side delay with a 16-tap windowed sinc. A linear scatter-write aliased at about −20 dB at 10 kHz as soon as the offset moved. architecture.md, "Definitions".
 - The LFO slew lands exactly on its target once the step is within the limit. Without that, two instances reaching the same phase by different paths differ in the last bit, and "the same passage gives the same output" can't be tested exactly. architecture.md, "LFO phase and the transport".
+- A slot beyond the window turns any corner in the pre-filter's movement into a click: coefficient steps, the start and stop of a linear ramp, the corners of the 18–20 kHz blend. Measure with `[.prefiltersweep]`. architecture.md, "Pre-filter".
+- The fit's peak is steeper than a second-order resonance, so Peak comp's bell is wider than the peak, fitted so that −12 dB really lowers the peak by 12 dB. architecture.md, "Peak comp".
 - A shaper uses `tanh (s v) / s` rather than `tanh (g v)`, so 0 dB drive is exactly transparent. architecture.md, "Shapers".
 - The slot ceiling uses `T = 16 · 10^((dB − 24) / 20)`, not a plain dB conversion, so the default is bit-identical to the ±16 safety clamp. parameters.md, "Ceiling".
 - Values are not bit-exact through a preset or a session: JUCE's range mapping works in floats. Compare within 1e-6 normalised, and bools through `getRawParameterValue`. architecture.md, "Value precision".

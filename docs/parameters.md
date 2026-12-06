@@ -15,7 +15,7 @@ This is the contract. IDs are camelCase and never change after the first release
 | ID | Name | Type | Range | Default | Unit | Smoothing |
 |----|------|------|-------|---------|------|-----------|
 | `inputGainDb` | Input | float | -24 .. +24 | 0 | dB | 20 ms |
-| `preFilterHz` | Pre-filter | float | 20 .. 20000, log skew | 20000 | Hz | 20 ms, coefficients updated per 32 samples |
+| `preFilterHz` | Pre-filter | float | 20 .. 20000, log skew | 20000 | Hz | 20 ms glide in log frequency, with no corners; coefficients set every sample while it moves |
 | `polyDegree` | Degree | int | 0 .. 8 | 3 | — | stepped; 10 ms crossfade between old and new degree |
 | `polyWindowMs` | Window | float | 0.1 .. 50, log skew | 2.0 | ms | stepped to whole samples; new fit warms up, then 10 ms crossfade |
 | `lookback` | Lookback | choice | 0 ms / 5 ms / 20 ms | 0 ms | — | none; not automatable, changes reported latency |
@@ -23,7 +23,7 @@ This is the contract. IDs are camelCase and never change after the first release
 Notes:
 - The window in samples is `round(polyWindowMs * sampleRate / 1000)`, clamped to at least `polyDegree + 2`.
 - Degree 0 is a moving average.
-- The pre-filter is a 12 dB/oct low-pass. Between 18 kHz and 20 kHz it is blended out, and at 20 kHz it is not in the signal path at all.
+- The pre-filter is a 12 dB/oct low-pass. Between 18 kHz and 20 kHz it is blended out along an S-curve, and at 20 kHz it is not in the signal path at all. Details in architecture.md, "Pre-filter".
 
 ## Global: modulation sources
 
@@ -120,6 +120,7 @@ Notes:
 
 | ID | Name | Type | Range | Default | Unit | Smoothing |
 |----|------|------|-------|---------|------|-----------|
+| `peakCompDb` | Peak Comp | float | -12 .. 0 | 0 | dB | 20 ms; its frequency follows Degree and Window and glides with their crossfades |
 | `evalDriveDb` | Eval Drive | float | 0 .. 36 | 0 | dB | 20 ms |
 | `evalGritType` | Eval Grit Type | choice | Bias / Foldback / Bit Crush | Bias | — | 10 ms crossfade |
 | `evalGrit` | Eval Grit | float | 0 .. 100 | 0 | % | 20 ms |
@@ -134,6 +135,7 @@ Notes:
 | `bypass` | Bypass | bool | — | off | — | 10 ms crossfade to latency-aligned dry; returned from `getBypassParameter()` |
 
 Notes:
+- **Peak comp** is a bell cut on the sum of the four slots, before the Eval shaper. It sits at the peak that the fit puts into every slot at or beyond the newest sample, at `c(d) / W` (degree `d`, window `W`). The value is by how much that peak goes down: −6 dB lowers it by 6 dB, −12 dB by about 12 dB. At 0 dB it is not in the path. At degree 0 it does nothing. Details in architecture.md, "Peak comp".
 - **Eval shaper** acts on the sum of the four slots; **Total shaper** acts after the mix.
 - **Drive** pushes the signal into a tanh curve with compensated output level.
 - **Grit** adds a second kind of distortion in front of that tanh curve, after the drive gain. The amount is 0 .. 100 %; at 0 % every type is inactive. The type selects what the amount does:
@@ -172,7 +174,7 @@ The Randomise button changes the parameters in the ticked groups. Slot groups ap
 | Fit | `polyDegree`, `polyWindowMs`, `preFilterHz` | off | |
 | LFO shape and rate | `lfoNRateHz`, `lfoNDivision`, `lfoNShape`, `lfoNPhase` (N = 1, 2) | off | |
 | Envelope and glide | `envAttackMs`, `envDecayMs`, `envSustain`, `envReleaseMs`, `glideMs` | off | |
-| Tone | `evalDriveDb`, `evalGritType`, `evalGrit`, `totalDriveDb`, `totalGritType`, `totalGrit` | off | random range of both drives limited to 0 .. 18 dB |
+| Tone | `peakCompDb`, `evalDriveDb`, `evalGritType`, `evalGrit`, `totalDriveDb`, `totalGritType`, `totalGrit` | off | random range of both drives limited to 0 .. 18 dB |
 
 Never randomised:
 - `inputGainDb`, `outputGainDb`, `mix`, `hardClipOn`, `hardClipDb`, `bypass`: they set levels and safety, not the character of the sound.
@@ -185,7 +187,7 @@ The coverage test makes sure every parameter is either in exactly one group or i
 
 ## Count
 
-5 + 17 + 4 × 17 + 12 = 102 parameters.
+5 + 17 + 4 × 17 + 13 = 103 parameters.
 
 ## Reserved for later
 

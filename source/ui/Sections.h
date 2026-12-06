@@ -72,7 +72,8 @@ namespace ui
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GlobalSection)
     };
 
-    /** The eval and total shapers and the hard clip. */
+    /** Peak comp and the eval shaper on the sum of the slots, the total
+        shaper and the hard clip. */
     class ToneSection : public Section
     {
     public:
@@ -81,6 +82,7 @@ namespace ui
         void resized() override;
 
     private:
+        Knob peakComp;
         Knob evalDrive;
         Choice evalGritType;
         Knob evalGrit;

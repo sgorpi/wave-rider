@@ -92,6 +92,7 @@
   <p id="slot4InjectLfo2Depth" v="0"/>
   <p id="slot4InjectEnvDepth" v="0"/>
   <p id="slot4LevelComp" v="0"/>
+  <p id="peakCompDb" v="0"/>
   <p id="evalDriveDb" v="12"/>
   <p id="evalGritType" v="1"/>
   <p id="evalGrit" v="40"/>

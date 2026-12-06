@@ -20,7 +20,7 @@ namespace
         "lfo1RateHz", "lfo1Sync", "lfo1Division", "lfo1Shape", "lfo1Phase", "lfo1Restart",
         "lfo2RateHz", "lfo2Sync", "lfo2Division", "lfo2Shape", "lfo2Phase", "lfo2Restart",
         "envAttackMs", "envDecayMs", "envSustain", "envReleaseMs",
-        "evalDriveDb", "evalGritType", "evalGrit", "wetMode", "mix",
+        "peakCompDb", "evalDriveDb", "evalGritType", "evalGrit", "wetMode", "mix",
         "totalDriveDb", "totalGritType", "totalGrit", "hardClipOn", "hardClipDb",
         "outputGainDb", "bypass"
     };
@@ -87,8 +87,8 @@ TEST_CASE ("Every documented parameter exists and nothing else does", "[paramete
     PluginProcessor plugin;
     const auto ids = allIds();
 
-    REQUIRE (ids.size() == 102);
-    CHECK (plugin.getParameters().size() == 102);
+    REQUIRE (ids.size() == 103);
+    CHECK (plugin.getParameters().size() == 103);
 
     for (const auto& paramId : ids)
     {
@@ -136,6 +136,7 @@ TEST_CASE ("Global parameters have the documented type, range and default", "[pa
     checkFloat (plugin, "envDecayMs", 1.0f, 5000.0f, 200.0f, "ms");
     checkFloat (plugin, "envSustain", 0.0f, 100.0f, 50.0f, "%");
     checkFloat (plugin, "envReleaseMs", 1.0f, 10000.0f, 300.0f, "ms");
+    checkFloat (plugin, "peakCompDb", -12.0f, 0.0f, 0.0f, "dB");
     checkFloat (plugin, "evalDriveDb", 0.0f, 36.0f, 0.0f, "dB");
     checkFloat (plugin, "evalGrit", 0.0f, 100.0f, 0.0f, "%");
     checkFloat (plugin, "mix", 0.0f, 100.0f, 100.0f, "%");

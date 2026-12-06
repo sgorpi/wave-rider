@@ -11,7 +11,9 @@
 #include "dsp/EvalSlot.h"
 #include "dsp/FitPair.h"
 #include "dsp/ModSources.h"
+#include "dsp/PeakComp.h"
 #include "dsp/InjectDelay.h"
+#include "dsp/LogGlide.h"
 #include "dsp/SampleDelay.h"
 #include "dsp/ScopeSnapshot.h"
 #include "dsp/Shaper.h"
@@ -164,12 +166,22 @@ private:
     static constexpr int maxChannels = 2;
     static constexpr double gainSmoothingSeconds = 0.02;
     static constexpr double fadeSeconds = 0.01; // bypass, wet mode, degree, recovery
-    static constexpr int filterUpdateInterval = 32; // samples, power of two
 
     // The pre-filter fades out over the top of its range and is fully out of
     // the path at 20 kHz.
     static constexpr float preFilterOffHz = 20000.0f;
     static constexpr float preFilterFadeHz = 2000.0f;
+
+    /** How much of the pre-filter's output the fit gets, 0 .. 1, for a
+        cutoff in Hz: 1 up to preFilterOffHz - preFilterFadeHz, 0 at
+        preFilterOffHz. The curve 6t⁵ - 15t⁴ + 10t³ starts and ends with zero
+        slope and curvature, so a fast sweep through the fade does not click
+        in a slot beyond the window. */
+    static float preFilterAmount (float cutoffHz) noexcept
+    {
+        const auto t = juce::jlimit (0.0f, 1.0f, (preFilterOffHz - cutoffHz) / preFilterFadeHz);
+        return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+    }
 
     void updateTargets (const ModSources::Transport& transport) noexcept;
     void processSamples (const std::array<float*, maxChannels>& data, int numChannels, int start, int end) noexcept;
@@ -291,6 +303,7 @@ private:
     std::atomic<float>* envReleaseMs = nullptr;
 
     std::array<SlotParams, params::numSlots> slotParams;
+    std::atomic<float>* peakCompDb = nullptr;
     std::atomic<float>* evalDriveDb = nullptr;
     std::atomic<float>* evalGritType = nullptr;
     std::atomic<float>* evalGrit = nullptr;
@@ -314,18 +327,19 @@ private:
     juce::SmoothedValue<float> recoveryGain; // fades the wet signal back in after a fit reset
     juce::SmoothedValue<float> hardClipAmount; // 0 = off, 1 = clipping
     juce::SmoothedValue<float> hardClipLevel; // linear
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> preFilterCutoff;
+    LogGlide preFilterCutoff; // Hz
 
     juce::dsp::StateVariableTPTFilter<float> preFilter;
     float maxFilterHz = 20000.0f;
-    int filterCounter = 0;
+    float filterCutoffInUse = 0.0f; // Hz, as last given to the filter
 
     std::array<FitPair, maxChannels> fits;
     std::array<EvalSlot, params::numSlots> slots;
     std::array<EvalSlot::Frame, params::numSlots> frames; // the slots' controls for the current sample
     ModSources modSources;
 
-    Shaper evalShaper; // on the sum of the slots
+    PeakComp peakComp; // on the sum of the slots
+    Shaper evalShaper; // on the sum of the slots, after Peak comp
     Shaper totalShaper; // after the mix
 
     // Each slot's scaled values per channel, read back at Lookback + inject.
