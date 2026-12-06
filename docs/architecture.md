@@ -252,18 +252,18 @@ For a drive gain `g` (0 .. 36 dB) and a grit function `f`:
 s = (g − 1) / g                          (0 at 0 dB, → 1 at high drive)
 D(v) = tanh (s v) / s,  or v when s = 0
 y = (D (f (g x)) − D (f (0))) / D (peak)
-peak = g, or the foldback threshold when that is lower
+peak = g, or the foldback threshold g T when that is lower
 ```
 
 - At 0 dB drive the curve is a straight line, so a shaper at 0 dB and 0 % grit is exactly transparent (bit-exact), so the default shapers change nothing. At high drive the curve approaches `tanh`.
 - Dividing by `D (peak)` keeps a full-scale input at full scale at every drive, and keeps a folded full-scale signal at full scale at every foldback amount. Quiet signals are raised by `(g − 1) / tanh (g − 1)`, which approaches the drive itself (36 dB at full drive).
 - Subtracting `D (f (0))` removes the static offset of Bias at once, so moving the Bias amount does not push a DC step through the DC blocker.
-- Grit acts on the driven signal, in the units of the curve's input: more drive means more folds with Foldback, and a relatively finer grid with Bit Crush.
+- Grit acts on the driven signal, in the units of the curve's input: more drive means a relatively finer grid with Bit Crush. Foldback is the exception: its threshold is `g T`, so `f (g x) = g × fold (x, T)` and the number of folds depends on the amount only. Drive then pushes the folded signal into the curve.
 - Drive (as a linear gain) and amount are smoothed over 20 ms; both shapers are computed per sample, once for each channel, on the controls shared by all channels.
 
 Details per type:
 - **Bias** brings a curve of its own, so that it is heard at low drive: the biased signal goes through `D_b` with softness `s_b = s + (1 − s) × sqrt (a)`, normalised by `D_b (g)` (without this, an offset added and taken away again changes nothing at 0 dB drive, and Bias was barely audible below about 6 dB). The DC blocker (one-pole, 10 Hz) acts only on the difference to the plain curve, `(D_b (g x + b) − D_b (b)) / D_b (g) − D (g x) / D (g)`. That removes the DC the asymmetric curve makes from the signal, leaves the plain curve (and the input's own DC) alone, and is exactly 0 at 0 % grit, so no 10 Hz high-pass sits in the default path.
-- **Foldback** is computed in closed form (triangle-wave reflection of period 4 T), not with a loop, so very large inputs cost the same as small ones. Inside the threshold the input is returned untouched, which also keeps a huge threshold at small amounts from swallowing the input in the arithmetic.
+- **Foldback**: `T = 1 / r (a)` with the fold ratio `r` from parameters.md. `g T` is computed once per sample in `Shaper::advance()`, so `fold` gets a ready threshold. It is computed in closed form (triangle-wave reflection of period 4 T), not with a loop, so very large inputs cost the same as small ones. Inside the threshold the input is returned untouched, which also keeps a huge threshold at small amounts from swallowing the input in the arithmetic.
 - **Bit Crush** rounds to the nearest multiple of a step size (mid-tread, so silence stays silent). The step size is continuous in the amount, so the amount sweeps without jumps in bit depth.
 - Changing the type runs the old and new type in parallel for 10 ms and crossfades; a change during a crossfade waits for it to end. The DC blocker is cleared while neither side is Bias.
 

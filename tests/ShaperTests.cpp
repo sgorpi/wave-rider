@@ -171,9 +171,34 @@ TEST_CASE ("Foldback output never exceeds its threshold", "[shaper][grit]")
 
         CHECK (worst <= threshold * (1.0f + 1.0e-6f));
     }
+}
 
-    CHECK (grit::foldbackThreshold (0.5f) == Approx (1.0f).epsilon (1e-5));
-    CHECK (grit::foldbackThreshold (1.0f) == Approx (0.1f).epsilon (1e-5));
+TEST_CASE ("The fold ratio is 0 at 0 %, rises evenly and reaches the maximum at 100 %", "[shaper][grit]")
+{
+    const auto maxRatio = grit::foldbackMaxRatio;
+
+    CHECK (grit::foldbackRatio (0.0f) == 0.0f);
+    CHECK (std::isinf (grit::foldbackThreshold (0.0f)));
+    CHECK (grit::foldbackRatio (1.0f) == Approx (maxRatio).epsilon (1e-5));
+    CHECK (grit::foldbackThreshold (1.0f) == Approx (1.0f / maxRatio).epsilon (1e-5));
+
+    // Past the onset, even steps: the line from 1 at 0 % to the maximum at 100 %.
+    for (const auto amount : { 0.05f, 0.1f, 0.25f, 0.5f, 0.75f })
+    {
+        INFO ("amount " << amount);
+        CHECK (grit::foldbackRatio (amount) == Approx (1.0f + (maxRatio - 1.0f) * amount).epsilon (0.01));
+    }
+
+    // The onset comes in from 0 without a step, and the ratio never falls.
+    float last = 0.0f;
+
+    for (int i = 1; i <= 10000; ++i)
+    {
+        const auto ratio = grit::foldbackRatio ((float) i / 10000.0f);
+        REQUIRE (ratio >= last);
+        REQUIRE (ratio - last < 0.02f);
+        last = ratio;
+    }
 }
 
 TEST_CASE ("Foldback reflects at the threshold and is continuous", "[shaper][grit]")
@@ -298,6 +323,75 @@ TEST_CASE ("Foldback level compensation keeps a full-scale sine at full scale", 
 
     CHECK (peak <= 1.0f + 1.0e-4f);
     CHECK (peak > 0.5f);
+}
+
+TEST_CASE ("Foldback: drive does not add folds", "[shaper]")
+{
+    // Zero crossings of a sine after the shaper, in ten periods. The curve
+    // after the fold is odd and monotonic, so it keeps every zero crossing;
+    // only the fold adds them. (Turning points would not do: at high drive
+    // the curve flattens the fold tips to exactly 1.) The amplitude 0.8 keeps
+    // the fold's zero points (2 T, 4 T, ...) away from the sine's peak at
+    // every amount below, and the hysteresis ignores rounding near zero.
+    const auto zeroCrossings = [] (float driveDb, float gritPercent) {
+        auto shaper = makeShaper (driveDb, grit::foldbackType, gritPercent);
+        const auto out = shape (shaper, sine (100.0, 0.8, 4800));
+
+        int count = 0;
+        bool positive = false; // the sine starts upwards from 0
+
+        for (const auto y : out)
+        {
+            if (positive ? y < -1.0e-3f : y > 1.0e-3f)
+            {
+                positive = ! positive;
+                ++count;
+            }
+        }
+
+        return count;
+    };
+
+    for (const auto gritPercent : { 0.0f, 10.0f, 25.0f, 50.0f, 75.0f, 100.0f })
+    {
+        INFO ("grit " << gritPercent << " %");
+        const auto atZero = zeroCrossings (0.0f, gritPercent);
+
+        CHECK (zeroCrossings (12.0f, gritPercent) == atZero);
+        CHECK (zeroCrossings (36.0f, gritPercent) == atZero);
+    }
+
+    // A sine crosses zero twice per period (the first upward start is
+    // counted too). Folded at T, a peak crosses again each time it passes
+    // 2 T, 4 T, ...: at ratio 8 (T = 0.125), at 0.25, 0.5 and 0.75, six
+    // more per peak.
+    CHECK (zeroCrossings (0.0f, 0.0f) == 20);
+    CHECK (zeroCrossings (0.0f, 100.0f) == 140);
+}
+
+TEST_CASE ("Foldback fades in without a step for a signal above full scale", "[shaper]")
+{
+    // A slot sum can be far above full scale. Sweeping the amount up from 0
+    // must not fold it all at once: a threshold that started at full scale
+    // would take this input from 4 to 0 in one sample. Coming in from
+    // infinity, it sweeps through the folds over a few milliseconds.
+    Shaper shaper;
+    shaper.prepare (sampleRate);
+    shaper.setTargets (0.0f, grit::foldbackType, 0.0f);
+    shaper.snapToTargets();
+    shaper.setTargets (0.0f, grit::foldbackType, 5.0f); // 20 ms ramp to 5 %
+
+    float last = shaper.process (4.0f, shaper.advance(), 0);
+    float worst = 0.0f;
+
+    for (int i = 0; i < 2400; ++i)
+    {
+        const auto y = shaper.process (4.0f, shaper.advance(), 0);
+        worst = juce::jmax (worst, std::abs (y - last));
+        last = y;
+    }
+
+    CHECK (worst < 0.25f);
 }
 
 TEST_CASE ("Bias leaves no DC on a sine after settling", "[shaper]")

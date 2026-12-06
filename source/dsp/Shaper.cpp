@@ -19,15 +19,23 @@ namespace grit
         return std::sqrt (juce::jlimit (0.0f, 1.0f, amount));
     }
 
+    float foldbackRatio (float amount) noexcept
+    {
+        if (amount <= 0.0f)
+            return 0.0f;
+
+        // Even steps in the ratio; the onset term takes the threshold in
+        // from infinity, so the first step of the knob does not fold a
+        // signal above full scale at once.
+        const auto a = juce::jmin (amount, 1.0f);
+        const auto onset = 1.0f - std::exp (-a / foldbackOnsetAmount);
+        return (1.0f + (foldbackMaxRatio - 1.0f) * a) * onset;
+    }
+
     float foldbackThreshold (float amount) noexcept
     {
-        // 0.1 * amount^-log2 (10): 10 at a quarter, 1 half-way, 0.1 at full.
-        static constexpr float exponent = 3.3219281f;
-
-        if (amount <= 0.0f)
-            return std::numeric_limits<float>::infinity();
-
-        return 0.1f * std::pow (juce::jmin (amount, 1.0f), -exponent);
+        const auto ratio = foldbackRatio (amount);
+        return ratio > 0.0f ? 1.0f / ratio : std::numeric_limits<float>::infinity();
     }
 
     float crushBits (float amount) noexcept
@@ -118,6 +126,10 @@ Shaper::Frame Shaper::advance() noexcept
     frame.drive = juce::jmax (1.0f, drive.getNextValue());
     frame.softness = (frame.drive - 1.0f) / frame.drive;
     frame.amount = amount.getNextValue();
+
+    if (typeFrom == grit::foldbackType || typeTo == grit::foldbackType)
+        frame.foldThreshold = frame.drive * grit::foldbackThreshold (frame.amount);
+
     frame.types = { typeFrom, typeTo };
     frame.typeMix = 1.0f - (float) typeFadeRemaining / (float) typeFadeSamples;
 
@@ -137,7 +149,7 @@ Shaper::Frame Shaper::advance() noexcept
         auto peak = frame.drive;
 
         if (type == grit::foldbackType)
-            peak = juce::jmin (peak, grit::foldbackThreshold (frame.amount));
+            peak = juce::jmin (peak, frame.foldThreshold);
 
         frame.silence[n] = curve (silence, frame.softness);
         frame.makeup[n] = 1.0f / curve (peak, frame.softness);
@@ -176,7 +188,9 @@ float Shaper::processType (int type, int index, float x, const Frame& frame, int
         return plain + blocked;
     }
 
-    const auto y = curve (grit::functions[(size_t) type](driven, frame.amount), frame.softness) - frame.silence[(size_t) index];
+    const auto gritted = type == grit::foldbackType ? grit::fold (driven, frame.foldThreshold)
+                                                    : grit::functions[(size_t) type](driven, frame.amount);
+    const auto y = curve (gritted, frame.softness) - frame.silence[(size_t) index];
     return y * frame.makeup[(size_t) index];
 }
 

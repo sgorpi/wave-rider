@@ -8,6 +8,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <array>
+#include <limits>
 
 /*  The grit functions: the second kind of distortion in front of a shaper's
     tanh curve. Each takes the driven signal and an amount of 0 .. 1, and at
@@ -15,6 +16,10 @@
 
     The mappings from amount to offset, threshold and step size are the ones
     in docs/parameters.md, "Global: tone and output".
+
+    Foldback is the exception to "the driven signal": the shaper folds the
+    driven signal at the threshold times the drive, which is the same as
+    folding the input before the drive. So drive does not add folds.
 */
 namespace grit
 {
@@ -25,8 +30,19 @@ namespace grit
         its own, 0 .. 1 (sqrt of the amount), so it is heard without drive. */
     float biasCurve (float amount) noexcept;
 
-    /** Foldback: the level the signal is reflected at. Infinite at amount 0,
-        1.0 half-way, 0.1 at full amount. */
+    /** Foldback: the fold ratio at full amount, full scale over the threshold. */
+    inline constexpr float foldbackMaxRatio = 8.0f;
+
+    /** Foldback: the amount over which the threshold comes in from infinity. */
+    inline constexpr float foldbackOnsetAmount = 0.01f;
+
+    /** Foldback: how far a full-scale input is folded, as full scale over the
+        threshold. 0 at amount 0 (no folding), about 1 from 3 %, then rising
+        evenly to foldbackMaxRatio at full amount. */
+    float foldbackRatio (float amount) noexcept;
+
+    /** Foldback: the level the signal is reflected at, relative to full scale
+        before the drive: 1 / foldbackRatio. Infinite at amount 0. */
     float foldbackThreshold (float amount) noexcept;
 
     /** Bit Crush: the bit depth, 16 at amount 0 .. 2 at full amount; the
@@ -76,6 +92,10 @@ namespace grit
     A type change runs the old and new type side by side for 10 ms and
     crossfades. A change during a crossfade waits for it to end.
 
+    Foldback folds the driven signal at the threshold times the drive, so
+    the number of folds depends on the amount only; drive saturates the
+    folded signal.
+
     The controls are shared by all channels: advance() once per sample,
     then process() once per channel.
 */
@@ -93,6 +113,7 @@ public:
         float drive = 1.0f; // gain in front of the grit stage
         float softness = 0.0f; // s of the curve; 0 = straight line
         float amount = 0.0f; // grit, 0 .. 1
+        float foldThreshold = std::numeric_limits<float>::infinity(); // Foldback, on the driven signal
         std::array<int, 2> types { 0, 0 }; // from, to
         float typeMix = 1.0f; // 0 = from only, 1 = to only
         std::array<float, 2> silence { 0.0f, 0.0f }; // the curve's output for silence, per type

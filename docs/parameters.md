@@ -140,12 +140,12 @@ Notes:
 - **Drive** pushes the signal into a tanh curve with compensated output level.
 - **Grit** adds a second kind of distortion in front of that tanh curve, after the drive gain. The amount is 0 .. 100 %; at 0 % every type is inactive. The type selects what the amount does:
   - **Bias**: adds a DC offset before the curve (0 .. 1.0 at full amount) and removes the resulting DC afterwards, giving asymmetric, even-harmonic distortion.
-  - **Foldback**: reflects the signal back at a threshold that drops from far above full scale to about 0.1 at full amount.
+  - **Foldback**: reflects the signal back at a threshold, relative to the input before the drive. The number of folds depends on the amount only; drive saturates the folded signal.
   - **Bit Crush**: quantises the amplitude, from 16 bits down to about 2 bits at full amount. Amplitude only; no sample-rate reduction.
 - **Drive** of `g` (as a gain) shapes with `tanh (s v) / s`, `s = (g − 1) / g`: a straight line at 0 dB, close to `tanh` at high drive. The output is scaled so a full-scale input stays at full scale; quiet signals are raised by up to the drive. At 0 dB drive and 0 % grit a shaper is exactly transparent. Formula and reasons in architecture.md, "Shapers".
-- Grit acts on the driven signal (after the drive gain). Mapping from amount `a` (0 .. 1), signed off by ear:
+- Grit acts on the driven signal (after the drive gain). Foldback's threshold is scaled by the drive, which is the same as folding before the drive. Mapping from amount `a` (0 .. 1), signed off by ear:
   - Bias offset `b = a`. Bias also bends the curve itself, from the drive's curve towards a full `tanh` by `sqrt (a)`, so it is heard without drive: on a −6 dBFS sine at 0 dB drive the second harmonic is about −52 dB at 10 %, −40 dB at 20 %, −25 dB at 50 % and −15 dB at 100 %.
-  - Foldback threshold `T = 0.1 × a^(−log2 10)`: infinite at 0, 10 at 25 %, 1.0 at 50 %, 0.1 at 100 %. When `T` is below the driven peak the output is scaled back up to full scale.
+  - Foldback fold ratio `r = (1 + (R − 1) a) × (1 − e^(−a / 0.01))`, threshold `T = 1 / r` relative to full scale, applied as `g T` on the driven signal. `R = 8`, set by ear. So `r` is 0 at 0 % (no folding), about 1 from 3 % (a full-scale peak just touches `T`), 4.5 at 50 %, and 8 at 100 %. The onset term brings `T` in from infinity, so the first steps of the knob do not fold a signal above full scale all at once. When `T` is below full scale the output is scaled back up to full scale.
   - Bit Crush depth `bits = 16 − 14 a`, step `2 / 2^bits` (16 bits at 0 %, 9 at 50 %, 2 at 100 %), on the driven signal.
 - IDs, ranges, the meaning of each type and the mappings above are fixed.
 - More grit types may be appended to the end of the choice list later. Existing entries keep their order, so saved sessions keep their type. Host automation of the type parameter is the exception: its normalised values shift when the list grows.
