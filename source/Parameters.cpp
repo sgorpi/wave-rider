@@ -182,8 +182,8 @@ namespace params
 
             group->addChild (makeBool (slotId (n, slot::on), named ("On"), n == 1));
             group->addChild (makeChoice (slotId (n, slot::mode), named ("Mode"), slotModeChoices(), 0));
-            group->addChild (makeFloat (slotId (n, slot::posMs), named ("Position"), symRange (-50.0f, 50.0f), 0.0f, "ms"));
-            group->addChild (makeFloat (slotId (n, slot::posCycles), named ("Cycles"), linearRange (-4.0f, 4.0f), -1.0f, "cycles"));
+            group->addChild (makeFloat (slotId (n, slot::posMs), named ("Position"), symRange (-25.0f, 25.0f), 0.0f, "ms"));
+            group->addChild (makeFloat (slotId (n, slot::posCycles), named ("Cycles"), linearRange (-2.0f, 2.0f), -1.0f, "cycles"));
             group->addChild (makeBool (slotId (n, slot::injectLink), named ("Link"), false));
             group->addChild (makeFloat (slotId (n, slot::injectMs), named ("Inject"), symRange (-20.0f, 50.0f), 0.0f, "ms"));
             group->addChild (makeLevel (slotId (n, slot::gainDb), named ("Level"), -60.0f, 12.0f, 0.0f));
@@ -196,6 +196,7 @@ namespace params
             group->addChild (makeFloat (slotId (n, slot::injectLfo1Depth), named ("Inject LFO 1"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
             group->addChild (makeFloat (slotId (n, slot::injectLfo2Depth), named ("Inject LFO 2"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
             group->addChild (makeFloat (slotId (n, slot::injectEnvDepth), named ("Inject Env"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
+            group->addChild (makeBool (slotId (n, slot::levelComp), named ("Level Comp"), false));
 
             return group;
         }

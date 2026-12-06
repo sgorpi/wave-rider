@@ -40,6 +40,12 @@ public:
         return fits[(size_t) active].evaluate (newest + position, degree);
     }
 
+    /** PolyFit::noisePower at a position relative to the newest sample. */
+    double noisePower (double position, int degree) const noexcept
+    {
+        return fits[(size_t) active].noisePower (newest + position, degree);
+    }
+
     int getWindowSamples() const noexcept { return windowSamples; }
     bool isFinite() const noexcept { return fits[0].isFinite() && fits[1].isFinite(); }
     const PolyFit& getActiveFit() const noexcept { return fits[(size_t) active]; }
@@ -94,6 +100,18 @@ public:
             return a;
 
         return a + shadowAmount * (fits[(size_t) (1 - active)].evaluate (position, degree) - a);
+    }
+
+    /** Noise power gain of evaluate() (PolyFit::noisePower). During a window
+        change it is crossfaded like the value, so it does not jump. */
+    double noisePower (double position, int degree) const noexcept
+    {
+        const double a = fits[(size_t) active].noisePower (position, degree);
+
+        if (state != State::fading)
+            return a;
+
+        return a + shadowAmount * (fits[(size_t) (1 - active)].noisePower (position, degree) - a);
     }
 
     /** Window of the fit that is being read (the old one during a transition). */

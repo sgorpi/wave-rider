@@ -171,7 +171,7 @@ TEST_CASE ("Foreign or broken state is ignored", "[state]")
     }
 
     CHECK (getParam (plugin, "inputGainDb") == Approx (3.0f));
-    CHECK (plugin.getParameters().size() == 98);
+    CHECK (plugin.getParameters().size() == 102);
 }
 
 // The wet path is the fit. The tests below are about the

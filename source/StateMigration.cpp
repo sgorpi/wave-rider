@@ -33,10 +33,30 @@ namespace stateMigration
             found->second = divisionV1ToV2[(size_t) old];
         }
 
+        /** Version 2 halves the unit of the position depths (100 % was 50 ms
+            or 4 cycles, now 25 ms or 2 cycles). The depth doubles, so the
+            same modulation results; above 50 % it is clamped to 100 % and
+            loses reach. */
+        void doubleDepth (Values& values, const juce::String& paramId)
+        {
+            const auto found = values.find (paramId);
+
+            if (found == values.end() || ! std::isfinite (found->second))
+                return;
+
+            found->second = juce::jlimit (-100.0, 100.0, 2.0 * found->second);
+        }
+
         void fromVersion1 (Values& values)
         {
             remapDivision (values, params::id::lfo1Division);
             remapDivision (values, params::id::lfo2Division);
+
+            // The position range is halved as well. Positions outside the new
+            // range are clamped by the caller, like any out-of-range value.
+            for (int n = 1; n <= params::numSlots; ++n)
+                for (const auto* suffix : { params::slot::lfo1Depth, params::slot::lfo2Depth, params::slot::envDepth })
+                    doubleDepth (values, params::slotId (n, suffix));
         }
     }
 

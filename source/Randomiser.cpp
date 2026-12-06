@@ -254,7 +254,7 @@ juce::StringArray Randomiser::parametersIn (Group group, int slot)
         case Group::inject: return inSlot ({ slot::injectMs });
         case Group::injectModulation: return inSlot ({ slot::injectLfo1Depth, slot::injectLfo2Depth, slot::injectEnvDepth });
         case Group::slotLevel: return inSlot ({ slot::gainDb, slot::ceilingDb, slot::ceilingShape });
-        case Group::slotSwitches: return inSlot ({ slot::mode, slot::injectLink, slot::invert });
+        case Group::slotSwitches: return inSlot ({ slot::mode, slot::injectLink, slot::invert, slot::levelComp });
         case Group::fit: return { id::polyDegree, id::polyWindowMs, id::preFilterHz };
 
         case Group::lfo:

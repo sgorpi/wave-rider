@@ -79,6 +79,7 @@ namespace params
         inline constexpr auto injectLfo1Depth = "InjectLfo1Depth";
         inline constexpr auto injectLfo2Depth = "InjectLfo2Depth";
         inline constexpr auto injectEnvDepth = "InjectEnvDepth";
+        inline constexpr auto levelComp = "LevelComp";
     }
 
     /** Builds a slot parameter ID. `slot` is 1-based: slotId (1, slot::posMs) == "slot1PosMs". */

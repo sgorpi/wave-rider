@@ -62,6 +62,13 @@ public:
         Any real x is allowed; outside 0 .. W - 1 it extrapolates. */
     double evaluate (double x, int degree) const noexcept;
 
+    /** Noise power gain of evaluate() at x: the output power for white
+        input of unit power. evaluate() is a linear filter over the window,
+        and with orthonormal basis polynomials φ_k its squared norm is
+        Σ φ_k(x)². Depends only on the window, the degree and x, not on the
+        samples. O(degree). */
+    double noisePower (double x, int degree) const noexcept;
+
     /** Coefficients of the orthogonal basis polynomials (alpha / qnorm in
         FFAL's terms), zero for degrees the window cannot carry. */
     void getNormalisedCoefficients (std::span<double, numCoefficients> destination) const noexcept;

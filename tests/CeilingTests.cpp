@@ -259,7 +259,7 @@ TEST_CASE ("Extreme positions stay finite and under the safety ceiling with eith
     {
         const auto id = "slot" + juce::String (n);
         setParam (plugin, id + "On", 1.0f);
-        setParam (plugin, id + "PosMs", n % 2 == 0 ? -50.0f : 50.0f);
+        setParam (plugin, id + "PosMs", n % 2 == 0 ? -25.0f : 25.0f);
         setParam (plugin, id + "GainDb", 12.0f);
         setParam (plugin, id + "CeilingDb", ceilingDb);
         setParam (plugin, id + "CeilingShape", shape);

@@ -91,7 +91,7 @@ TEST_CASE ("Every parameter is in exactly one randomiser group or never randomis
         CHECK (count[id] == 1);
     }
 
-    CHECK (plugin.getParameters().size() == 98);
+    CHECK (plugin.getParameters().size() == 102);
 }
 
 TEST_CASE ("Randomiser amount 0 changes nothing", "[random]")

@@ -29,6 +29,7 @@ void EvalSlot::prepare (double sampleRate)
     polarity.reset (sampleRate, switchFadeSeconds);
     ceiling.reset (sampleRate, ceilingSmoothingSeconds);
     logAmount.reset (sampleRate, switchFadeSeconds);
+    levelCompAmount.reset (sampleRate, switchFadeSeconds);
 }
 
 void EvalSlot::setTargets (const Targets& t) noexcept
@@ -49,6 +50,7 @@ void EvalSlot::setTargets (const Targets& t) noexcept
     polarity.setTargetValue (t.invert ? -1.0f : 1.0f);
     ceiling.setTargetValue (ceilingGain (t.ceilingDb));
     logAmount.setTargetValue (t.logCeiling ? 1.0 : 0.0);
+    levelCompAmount.setTargetValue (t.levelComp ? 1.0 : 0.0);
 }
 
 void EvalSlot::snapToTargets() noexcept
@@ -73,6 +75,7 @@ void EvalSlot::snapToTargets() noexcept
     polarity.setCurrentAndTargetValue (polarity.getTargetValue());
     ceiling.setCurrentAndTargetValue (ceiling.getTargetValue());
     logAmount.setCurrentAndTargetValue (logAmount.getTargetValue());
+    levelCompAmount.setCurrentAndTargetValue (levelCompAmount.getTargetValue());
 }
 
 EvalSlot::Frame EvalSlot::advance (const ModSources::Values& mod) noexcept
@@ -114,5 +117,6 @@ EvalSlot::Frame EvalSlot::advance (const ModSources::Values& mod) noexcept
     frame.gain = level.getNextValue() * onAmount.getNextValue() * polarity.getNextValue();
     frame.ceiling = ceiling.getNextValue();
     frame.logAmount = logAmount.getNextValue();
+    frame.levelCompAmount = levelCompAmount.getNextValue();
     return frame;
 }

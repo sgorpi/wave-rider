@@ -4,6 +4,10 @@
 
 Changed:
 - The LFO divisions are sorted by length, from 4 bars to 1/32. Sessions and presets from 0.1.0 load with the same divisions. **Host automation of an LFO Division is not converted:** after the update it selects other divisions. Redraw such automation.
+- Slot positions have half the range: −25 .. +25 ms, and −2 .. +2 cycles in Note mode. 100 % position modulation depth is now 25 ms or 2 cycles. Sessions and presets from 0.1.0 are converted and move the same way, except that a depth above 50 % becomes 100 % and reaches less far, and a position outside the new range is clamped. **Host automation of a slot's Position, Cycles or depths is not converted.**
+
+Added:
+- Level comp, per slot (`slotNLevelComp`): turns a slot down as it reads beyond the newest sample, so a prediction is about as loud as the input instead of tens of dB louder. Off by default.
 
 Docs:
 - README: how to send MIDI notes to Wave Rider in Ableton Live.
