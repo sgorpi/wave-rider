@@ -40,16 +40,20 @@ A constant position is a linear FIR filter (Savitzky-Golay smoothing inside the 
 
 ### Level comp
 
-Beyond the newest sample the slot's filter gains a lot of level, and the gain grows with the degree and with `p / W`. At `p = W` with degree 3, its peak is about 40 dB above DC. Level comp (`slotNLevelComp`) turns the slot down by the extra noise gain, so that white noise at any position is as loud as at `p = 0`.
+Outside the window the slot's filter gains a lot of level. The gain grows with the degree and with the distance from the window, in windows. At one window beyond the newest sample with degree 3, the peak is about 40 dB above DC. Level comp (`slotNLevelComp`) turns the slot down by part of that gain.
 
 - The fit's value at `p` is `h · window`, a FIR with taps `h`. With the orthonormal basis polynomials `φ_k` of the window, `‖h‖² = N(p) = Σ_{k ≤ d} φ_k(W − 1 + p)²`. This is the noise power gain. `PolyFit::noisePower` computes it with the basis recurrence the fit already has: O(d) per call, no samples needed.
-- The gain is `g = sqrt (min (1, N(0) / N(p)))`. It only attenuates. Inside the window `N(p) < N(0)`, and those positions stay as they are. A moving average (degree 0) has the same `N` everywhere, so `g = 1`.
-- `g` is computed once per slot per sample, for channel 0's fit after its input is pushed. It depends only on the window, the degree and `p`, which all channels share.
-- During a degree crossfade, `g` is computed for both degrees and mixed with the crossfade's amount. During a window crossfade, `FitPair` mixes `N` of the old and new fit, as it mixes their values.
+- Inside the window (`−(W − 1) ≤ p ≤ 0`) the gain is exactly 1. Outside, `x` is the distance to the nearest edge of the window, in windows: `p / W` beyond the newest sample, `(−(W − 1) − p) / W` before the oldest. `N` is symmetric around the window centre, so both sides use the same law.
+- A soft knee: the law is read at `x' = sqrt (x² + x₀²) − x₀`, so the cut starts with zero slope at the edge and joins the law after about a window.
+- The knee is `x₀ = 0.25` windows (`EvalSlot::compKneeWindows`).
+- The cut is a fraction `s = 0.5` of the law in dB (`EvalSlot::compStrength`): `g = (N(0) / N(x' W))^(s / 2)`. At `s = 1` and no knee, white noise outside the window is as loud as at `p = 0`. That is too much for music: most of its energy is at low frequencies, where the fit predicts well and gains little. A weaker cut also leaves some of the clipping. A moving average (degree 0) has the same `N` everywhere, so `g = 1`.
+- The cut follows the slot's **base position**: `slotNPosMs`, or `slotNPosCycles` × the glided note period, without the LFO and envelope modulation (and through the mode crossfade). The modulation therefore still swings the level, and a modulated slot can still reach its extremes; only the average level is tamed. This was chosen by ear over following the modulated position, a 150 ms smoothed position, and the farthest or nearest point the modulation can reach.
+- `g` is computed once per slot per sample, for channel 0's fit after its input is pushed. It depends only on the window, the degree and the base position, which all channels share.
+- During a degree crossfade, `g` is computed for both degrees and mixed with the crossfade's amount. During a window crossfade, `FitPair::crossfaded` mixes `g` of the old and the new fit, as it mixes their values.
 - Switching Level comp fades `g` in and out over 10 ms: `1 + amount × (g − 1)`. Off, the gain is exactly 1 and the slot is bit-identical to one without it.
-- `g` is smooth in `p`. Its slope is at most about `63 / W` per sample of position (degree 8, shortest window). Under fast position modulation the gain moves along with the level it compensates.
+- `g` is smooth in the position. Its slope is at most about `63 / W` per sample of position (full law, degree 8, shortest window); the knee and `s < 1` make it gentler.
 - Level comp acts before the Ceiling, so the ceiling sees the compensated value.
-- `g` compensates the broadband level, not the shape of the response. The peak of the predictor stays; for white noise the total power matches `p = 0`.
+- `s` and `x₀` were set by ear: half the law still leaves clipping and distortion at far positions, and the knee removes the drop right at the window edge.
 
 ## Modulation sources (`ModSources`)
 

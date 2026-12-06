@@ -102,16 +102,18 @@ public:
         return a + shadowAmount * (fits[(size_t) (1 - active)].evaluate (position, degree) - a);
     }
 
-    /** Noise power gain of evaluate() (PolyFit::noisePower). During a window
-        change it is crossfaded like the value, so it does not jump. */
-    double noisePower (double position, int degree) const noexcept
+    /** `fn (const RefreshingFit&)` for the fit being read. During a window
+        change, the results for the old and the new fit are crossfaded like
+        the value, so a quantity that depends on the window does not jump. */
+    template <typename Fn>
+    double crossfaded (Fn&& fn) const noexcept
     {
-        const double a = fits[(size_t) active].noisePower (position, degree);
+        const double a = fn (fits[(size_t) active]);
 
         if (state != State::fading)
             return a;
 
-        return a + shadowAmount * (fits[(size_t) (1 - active)].noisePower (position, degree) - a);
+        return a + shadowAmount * (fn (fits[(size_t) (1 - active)]) - a);
     }
 
     /** Window of the fit that is being read (the old one during a transition). */
