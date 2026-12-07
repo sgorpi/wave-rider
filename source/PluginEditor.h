@@ -20,7 +20,7 @@ class PluginEditor : public juce::AudioProcessorEditor,
                      private juce::AsyncUpdater
 {
 public:
-    static constexpr double minScale = 0.6;
+    static constexpr double minScale = 0.75;
     static constexpr double maxScale = 2.0;
 
     explicit PluginEditor (PluginProcessor&);

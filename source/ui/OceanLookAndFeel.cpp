@@ -222,4 +222,14 @@ namespace ui
         for (float i = 0.3f; i < 1.0f; i += 0.3f)
             g.drawLine ((float) w * i, (float) h, (float) w, (float) h * i, 1.5f);
     }
+
+    void OceanLookAndFeel::drawCallOutBoxBackground (juce::CallOutBox&, juce::Graphics& g, const juce::Path& path, juce::Image&)
+    {
+        // A shadow, then the panel colour, opaque: it lies over controls.
+        juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 10, { 0, 3 }).drawForPath (g, path);
+        g.setColour (juce::Colour (0xff0a2a47));
+        g.fillPath (path);
+        g.setColour (colours::controlOutline);
+        g.strokePath (path, juce::PathStrokeType (1.2f));
+    }
 }

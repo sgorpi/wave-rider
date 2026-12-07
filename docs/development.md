@@ -42,8 +42,8 @@ Tags that start with `.` do not run by default. Run them by tag:
 | `[.factorylevels]` | Prints each factory preset's RMS against Init and its peak, on noise and on a sweep. A help for balancing levels by ear. |
 | `[.writefactory]` | Rewrites the factory presets. See "Changing a factory preset". |
 | `[.prefiltersweep]` | Prints the high-frequency artifacts of fast pre-filter sweeps, per degree, position and block size. See architecture.md, "Pre-filter". |
-| `[.screenshot]` | Writes `docs/images/wave-rider.png` for the README: Tidal Flange on a sawtooth chord, at 2×. Run it from the repository root. |
-| `[.layoutshot]` | Renders the editor with a few slots on to `$WAVE_RIDER_SCREENSHOT` (a `.png` path). `WAVE_RIDER_SCREENSHOT_SCALE=2` for a sharper image; `WAVE_RIDER_SCREENSHOT_OVERLAY=saveas`, `rename` or `replace` opens that preset overlay. |
+| `[.screenshot]` | Writes `docs/images/wave-rider.png` for the README: Tidal Flange on a sawtooth chord, at 2× (2400 × 1220). Run it from the repository root. |
+| `[.layoutshot]` | Renders the editor with a few slots on to `$WAVE_RIDER_SCREENSHOT` (a `.png` path). `WAVE_RIDER_SCREENSHOT_SCALE=2` for a sharper image; `WAVE_RIDER_SCREENSHOT_OVERLAY=saveas`, `rename` or `replace` opens that preset overlay; `scope` opens the large scope, `random` the randomiser options. |
 
 ## Maintenance recipes
 
@@ -66,7 +66,7 @@ Parameter IDs are a contract ([parameters.md](parameters.md)). Add, never rename
 1. Add the ID and its range to `source/Parameters.{h,cpp}` and to parameters.md.
 2. Read it in `PluginProcessor` through a cached raw pointer, not by ID on the audio thread.
 3. Give it a control in the editor (component ID = parameter ID), and put it in a randomiser group or in the never-randomised list.
-4. Update the parameter count. It is in four tests: `ParametersTests.cpp`, `ProcessorTests.cpp` ("Foreign or broken state is ignored"), `EditorTests.cpp` ("Every parameter has a control in the editor") and `RandomiserTests.cpp` (the coverage test). A preset holds one parameter fewer (no `bypass`): `numPresetParameters` in `PresetTests.cpp` and `FactoryPresetTests.cpp`.
+4. Update the parameter count. It is in four tests: `ParametersTests.cpp`, `ProcessorTests.cpp` ("Foreign or broken state is ignored"), `EditorTests.cpp` ("Every parameter has exactly one control in the editor") and `RandomiserTests.cpp` (the coverage test). A preset holds one parameter fewer (no `bypass`): `numPresetParameters` in `PresetTests.cpp` and `FactoryPresetTests.cpp`.
 5. Run the writer (`[.writefactory]`) so every factory preset gets the new ID at its default, and rebuild.
 
 Changing a default also needs the writer: Init is written from the defaults.
@@ -100,7 +100,8 @@ Short notes from building the plugin. Each points to where the design is describ
 - Values are not bit-exact through a preset or a session: JUCE's range mapping works in floats. Compare within 1e-6 normalised, and bools through `getRawParameterValue`. architecture.md, "Value precision".
 
 **Editor**
-- Call `setLookAndFeel` after the panel is added. A child added later is not told about the change and keeps default-look text boxes.
+- Call `setLookAndFeel` after the panel is added. A child added later is not told about the change and keeps default-look text boxes. A component that joins the editor later (the randomiser options, when the call-out opens) calls `sendLookAndFeelChange()` from `parentHierarchyChanged()`.
+- `Button::triggerClick()` clicks asynchronously. Let the message loop run before checking what the click did.
 - A member that a `ParameterWatcher` callback sets must be declared before the watcher, or its default initialiser overwrites the value from the initial callback.
 - `Path::isEmpty()` is still true after `startNewSubPath`.
 - A non-ASCII literal such as `"°"` trips JUCE's ASCII assertion in `juce::String (const char*)`. Use `juce::CharPointer_UTF8`.

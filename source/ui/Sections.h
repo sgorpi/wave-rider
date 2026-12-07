@@ -1,4 +1,4 @@
-/*  Wave Rider — the editor's header, scope, global, tone and modulation sections
+/*  Wave Rider — the editor's header, global, scope, tone and modulation sections
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -8,13 +8,14 @@
 #include "Controls.h"
 #include "NoteLight.h"
 #include "PresetBar.h"
+#include "RandomControls.h"
 #include "ScopeView.h"
 
 class PluginProcessor;
 
 namespace ui
 {
-    /** The title, a decorative wave and Bypass. */
+    /** The logo and name, then Lookback, Wet mode and Bypass on the right. */
     class HeaderBar : public juce::Component
     {
     public:
@@ -24,17 +25,44 @@ namespace ui
         void resized() override;
 
     private:
+        std::unique_ptr<juce::Drawable> logo;
+        Choice lookback, wetMode;
         Toggle bypass;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HeaderBar)
     };
 
-    /** The scope with its rate selector and Freeze. Both are editor settings
-        in the plugin state, not parameters. */
+    /** The small scope under the global knobs, with the scope's mode and a
+        button that opens the large view. */
+    class ScopeStrip : public juce::Component
+    {
+    public:
+        explicit ScopeStrip (ScopeFeed& feed);
+
+        void resized() override;
+
+        ScopeView& getScopeView() noexcept { return view; }
+        juce::ComboBox& getModeBox() noexcept { return modeBox; }
+        juce::Button& getExpandButton() noexcept { return expandButton; }
+
+        /** Called with the expand button's new state. */
+        std::function<void (bool)> onExpand;
+
+    private:
+        ScopeView view;
+        juce::ComboBox modeBox;
+        GlyphButton expandButton;
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScopeStrip)
+    };
+
+    /** The large scope, with its rate selector, Freeze and a close button.
+        Rate and Freeze are editor settings in the plugin state, not
+        parameters; they act on the feed, so on the strip as well. */
     class ScopeSection : public Section
     {
     public:
-        ScopeSection (PluginProcessor& processor, juce::ValueTree& pluginState);
+        ScopeSection (ScopeFeed& feed, juce::ValueTree& pluginState);
 
         /** Reads freeze and rate from the state again, e.g. after a state load. */
         void refresh();
@@ -44,37 +72,43 @@ namespace ui
         ScopeView& getScopeView() noexcept { return scope; }
         juce::TextButton& getFreezeButton() noexcept { return freezeButton; }
         juce::ComboBox& getRateBox() noexcept { return rateBox; }
+        juce::Button& getCloseButton() noexcept { return closeButton; }
+
+        std::function<void()> onClose;
 
     private:
         juce::ValueTree& pluginState;
         ScopeView scope;
         juce::TextButton freezeButton { "Freeze" };
         juce::ComboBox rateBox;
+        GlyphButton closeButton;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScopeSection)
     };
 
-    /** The preset row, then input, the fit, Lookback, wet mode, mix and
-        output, in signal order. */
+    /** The preset row and the randomiser, then input, the fit, Peak Cut,
+        mix and output in signal order, then the scope strip. */
     class GlobalSection : public Section
     {
     public:
-        GlobalSection (PluginProcessor& processor, OverlayHost& overlayHost);
+        GlobalSection (PluginProcessor& processor, OverlayHost& overlayHost, ScopeFeed& feed, juce::Component& popupParent);
         void resized() override;
 
         PresetBar& getPresetBar() noexcept { return presetBar; }
+        RandomControls& getRandomControls() noexcept { return random; }
+        ScopeStrip& getScopeStrip() noexcept { return strip; }
 
     private:
         PresetBar presetBar;
-        Knob input, preFilter, degree, window;
-        Choice lookback, wetMode;
-        Knob mix, output;
+        RandomControls random;
+        Knob input, preFilter, degree, window, peakCut, mix, output;
+        ScopeStrip strip;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GlobalSection)
     };
 
-    /** Peak cut and the eval shaper on the sum of the slots, the total
-        shaper and the hard clip. */
+    /** After the slots, in signal order: the eval shaper on the sum of the
+        slots, the total shaper after the mix, and the hard clip. */
     class ToneSection : public Section
     {
     public:
@@ -83,7 +117,6 @@ namespace ui
         void resized() override;
 
     private:
-        Knob peakCut;
         Knob evalDrive;
         Choice evalGritType;
         Knob evalGrit;
@@ -98,10 +131,9 @@ namespace ui
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ToneSection)
     };
 
-    /** Glide with the note light, the two LFOs and the two envelopes. An
-        LFO shows its Rate knob with Sync off and its Division with Sync on,
-        in the same place. The 1 and 2 buttons choose which envelope the
-        knobs show; that choice is not saved. */
+    /** Glide with the note light and the two LFOs on the first row, the two
+        envelopes on the second. An LFO shows its Rate knob with Sync off and
+        its Division with Sync on, in the same place. */
     class ModulationSection : public Section
     {
     public:
@@ -109,11 +141,6 @@ namespace ui
         void paint (juce::Graphics&) override;
         void resized() override;
 
-        /** 0 for envelope 1, 1 for envelope 2. */
-        void showEnvelope (int index);
-        int getShownEnvelope() const noexcept { return shownEnvelope; }
-
-        juce::TextButton& getEnvelopeButton (int index) noexcept { return index == 0 ? env1Button : env2Button; }
         NoteLight& getNoteLight() noexcept { return noteLight; }
 
     private:
@@ -148,10 +175,8 @@ namespace ui
         NoteLight noteLight;
         LfoControls lfo1, lfo2;
         EnvelopeControls env1, env2;
-        juce::TextButton env1Button { "1" }, env2Button { "2" };
-        int shownEnvelope = 0;
 
-        juce::Rectangle<int> glideCaption, lfo1Caption, lfo2Caption, envCaption;
+        juce::Rectangle<int> noteCaption, lfo1Caption, lfo2Caption, env1Caption, env2Caption;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ModulationSection)
     };

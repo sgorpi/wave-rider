@@ -49,6 +49,16 @@ namespace
         return nullptr;
     }
 
+    int countById (juce::Component& root, const juce::String& id)
+    {
+        int count = root.getComponentID() == id ? 1 : 0;
+
+        for (auto* child : root.getChildren())
+            count += countById (*child, id);
+
+        return count;
+    }
+
     template <typename T>
     T* findChild (juce::Component& root)
     {
@@ -93,7 +103,7 @@ namespace
     }
 }
 
-TEST_CASE ("Every parameter has a control in the editor", "[editor]")
+TEST_CASE ("Every parameter has exactly one control in the editor", "[editor]")
 {
     PluginProcessor plugin;
     OpenEditor open (plugin);
@@ -106,7 +116,7 @@ TEST_CASE ("Every parameter has a control in the editor", "[editor]")
         auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p);
         REQUIRE (withId != nullptr);
         INFO (withId->paramID);
-        CHECK (findById (editor, withId->paramID) != nullptr);
+        CHECK (countById (editor, withId->paramID) == 1);
         ++count;
     }
 
@@ -170,38 +180,22 @@ TEST_CASE ("Controls that depend on a mode show and hide", "[editor]")
         CHECK (isShowing (*findById (editor, "lfo1RateHz")));
     }
 
-    SECTION ("the 1 and 2 buttons show one envelope at a time, in the same place")
+    SECTION ("Link greys out Inject")
     {
-        auto& modulation = editor.getPanel().getModulationSection();
-        CHECK (modulation.getShownEnvelope() == 0);
+        auto* link = dynamic_cast<ui::Toggle*> (findById (editor, "slot2InjectLink"));
+        REQUIRE (link != nullptr);
+        CHECK (findById (editor, "slot2InjectMs")->isEnabled());
 
-        const juce::StringArray first { "envAttackMs", "envDecayMs", "envSustain", "envReleaseMs", "envCurve" };
-        const juce::StringArray second { "env2AttackMs", "env2DecayMs", "env2Sustain", "env2ReleaseMs", "env2Curve" };
-
-        for (int i = 0; i < first.size(); ++i)
-        {
-            INFO (first[i]);
-            CHECK (isShowing (*findById (editor, first[i])));
-            CHECK_FALSE (isShowing (*findById (editor, second[i])));
-            CHECK (findById (editor, first[i])->getBounds() == findById (editor, second[i])->getBounds());
-        }
-
-        modulation.getEnvelopeButton (1).triggerClick();
+        link->triggerClick();
         settle();
-        CHECK (modulation.getShownEnvelope() == 1);
-        CHECK (modulation.getEnvelopeButton (1).getToggleState());
-        CHECK_FALSE (modulation.getEnvelopeButton (0).getToggleState());
+        CHECK (plugin.apvts.getRawParameterValue ("slot2InjectLink")->load() > 0.5f);
+        CHECK (link->getToggleState());
+        CHECK_FALSE (findById (editor, "slot2InjectMs")->isEnabled());
 
-        for (int i = 0; i < first.size(); ++i)
-        {
-            INFO (second[i]);
-            CHECK_FALSE (isShowing (*findById (editor, first[i])));
-            CHECK (isShowing (*findById (editor, second[i])));
-        }
-
-        modulation.getEnvelopeButton (0).triggerClick();
+        link->triggerClick();
         settle();
-        CHECK (isShowing (*findById (editor, "envCurve")));
+        CHECK (plugin.apvts.getRawParameterValue ("slot2InjectLink")->load() < 0.5f);
+        CHECK (findById (editor, "slot2InjectMs")->isEnabled());
     }
 
     SECTION ("every other control is showing")
@@ -210,7 +204,7 @@ TEST_CASE ("Controls that depend on a mode show and hide", "[editor]")
         {
             const auto id = dynamic_cast<juce::AudioProcessorParameterWithID*> (p)->paramID;
 
-            if (id.endsWith ("PosCycles") || id.endsWith ("Division") || id.startsWith ("env2"))
+            if (id.endsWith ("PosCycles") || id.endsWith ("Division"))
                 continue;
 
             INFO (id);
@@ -287,7 +281,7 @@ TEST_CASE ("The random section drives the randomiser", "[editor][random]")
 {
     PluginProcessor plugin;
     OpenEditor open (plugin);
-    auto& random = open.editor->getPanel().getRandomSection();
+    auto& random = open.editor->getPanel().getRandomControls();
 
     SECTION ("the controls start from the stored settings")
     {
@@ -352,6 +346,174 @@ TEST_CASE ("The random section drives the randomiser", "[editor][random]")
     }
 }
 
+TEST_CASE ("Depth knobs are small, every other knob is main size", "[editor]")
+{
+    PluginProcessor plugin;
+    OpenEditor open (plugin);
+    int depths = 0;
+
+    for (auto* p : plugin.getParameters())
+    {
+        const auto id = dynamic_cast<juce::AudioProcessorParameterWithID*> (p)->paramID;
+
+        if (auto* knob = dynamic_cast<ui::Knob*> (findById (*open.editor, id)))
+        {
+            INFO (id);
+            const auto isDepth = id.endsWith ("Depth");
+            CHECK ((knob->getKnobSize() == ui::Knob::Size::depth) == isDepth);
+            CHECK (knob->getWidth() == (isDepth ? ui::knobSize::depthWidth : ui::knobSize::mainWidth));
+            depths += isDepth ? 1 : 0;
+        }
+    }
+
+    CHECK (depths == 4 * 10);
+}
+
+TEST_CASE ("The randomiser options open in a call-out inside the editor", "[editor][random]")
+{
+    PluginProcessor plugin;
+    OpenEditor open (plugin);
+    auto& panel = open.editor->getPanel();
+    auto& random = panel.getRandomControls();
+
+    CHECK_FALSE (random.isOptionsOpen());
+
+    SECTION ("the options button opens it; ticking keeps it open and stores the settings")
+    {
+        random.getOptionsButton().triggerClick();
+        settle();
+        REQUIRE (random.isOptionsOpen());
+
+        auto* callOut = random.getOptionsCallOut();
+        REQUIRE (callOut != nullptr);
+        CHECK (callOut->getParentComponent() == &panel);
+        CHECK_FALSE (callOut->isOnDesktop());
+        CHECK (random.getOptions().getParentComponent() == callOut);
+        CHECK (panel.getLocalBounds().contains (callOut->getBounds()));
+
+        random.getGroupToggle (Group::tone).triggerClick();
+        random.getSlotToggle (3).triggerClick();
+        settle();
+        CHECK (random.isOptionsOpen());
+
+        const auto stored = plugin.apvts.state.getChildWithName (Randomiser::settingsType);
+        REQUIRE (stored.isValid());
+        CHECK ((bool) stored.getProperty (Randomiser::getKey (Group::tone)));
+        CHECK (plugin.randomiser.getSettings().groups.test ((size_t) Group::tone));
+        CHECK_FALSE (plugin.randomiser.getSettings().slots.test (2));
+
+        random.closeOptions();
+        settle();
+        CHECK_FALSE (random.isOptionsOpen());
+        CHECK (random.getOptions().getParentComponent() == nullptr);
+
+        // The settings stay in view, and it opens again.
+        CHECK (random.getGroupToggle (Group::tone).getToggleState());
+        random.getOptionsButton().triggerClick();
+        settle();
+        CHECK (random.isOptionsOpen());
+    }
+
+    SECTION ("a right click on Randomise opens it without randomising")
+    {
+        auto& button = random.getRandomiseButton();
+        const auto before = plugin.apvts.getParameter ("slot1PosMs")->getValue();
+        const auto centre = button.getLocalBounds().getCentre().toFloat();
+        const auto now = juce::Time::getCurrentTime();
+        const juce::MouseEvent rightClick (juce::Desktop::getInstance().getMainMouseSource(), centre, juce::ModifierKeys::rightButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &button, &button, now, centre, now, 1, false);
+
+        static_cast<juce::Component&> (button).mouseDown (rightClick); // protected in Button
+        static_cast<juce::Component&> (button).mouseUp (rightClick);
+        settle();
+
+        CHECK (random.isOptionsOpen());
+        CHECK (plugin.apvts.getParameter ("slot1PosMs")->getValue() == before);
+        CHECK_FALSE (plugin.randomiser.canUndo());
+    }
+
+    // Closing the editor with the call-out open leaks nothing (the leak detector checks).
+}
+
+TEST_CASE ("The large scope opens over the Modulation section", "[editor][scope]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48000.0, 512);
+
+    {
+        OpenEditor open (plugin);
+        auto& editor = *open.editor;
+        auto& panel = editor.getPanel();
+        auto& strip = panel.getGlobalSection().getScopeStrip();
+        auto& large = panel.getScopeSection();
+
+        CHECK_FALSE (panel.isLargeScopeOpen());
+        CHECK_FALSE (isShowing (large));
+        CHECK (isShowing (*findById (editor, "glideMs")));
+
+        strip.getExpandButton().triggerClick();
+        settle();
+        CHECK (panel.isLargeScopeOpen());
+        CHECK (isShowing (large));
+        CHECK (strip.getExpandButton().getToggleState());
+        CHECK (large.getBounds() == panel.getModulationSection().getBounds());
+        CHECK_FALSE (isShowing (*findById (editor, "glideMs")));
+
+        // Global and the slots stay usable.
+        for (const auto* id : { "mix", "polyWindowMs", "slot1PosMs", "slot4CeilingDb", "evalDriveDb" })
+        {
+            INFO (id);
+            CHECK (isShowing (*findById (editor, id)));
+        }
+
+        // Both scopes draw the same snapshot from one feed.
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::MidiBuffer midi;
+
+        for (int b = 0; b < 10; ++b)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 512; ++i)
+                    buffer.setSample (ch, i, 0.3f * std::sin ((float) (b * 512 + i) * 0.05f));
+
+            plugin.processBlock (buffer, midi);
+        }
+
+        CHECK (panel.getScopeFeed().update());
+        CHECK (strip.getScopeView().getSnapshot() != nullptr);
+        CHECK (strip.getScopeView().getSnapshot() == large.getScopeView().getSnapshot());
+
+        // Freeze in the large view holds the strip too.
+        large.getFreezeButton().triggerClick();
+        settle();
+        CHECK (strip.getScopeView().isFrozen());
+        large.getFreezeButton().triggerClick();
+        settle();
+        CHECK_FALSE (strip.getScopeView().isFrozen());
+
+        // The close button, then the strip's button.
+        large.getCloseButton().triggerClick();
+        settle();
+        CHECK_FALSE (panel.isLargeScopeOpen());
+        CHECK_FALSE (strip.getExpandButton().getToggleState());
+        CHECK (isShowing (*findById (editor, "glideMs")));
+
+        strip.getExpandButton().triggerClick();
+        settle();
+        CHECK (panel.isLargeScopeOpen());
+        strip.getExpandButton().triggerClick();
+        settle();
+        CHECK_FALSE (panel.isLargeScopeOpen());
+
+        strip.getExpandButton().triggerClick();
+        settle();
+        REQUIRE (panel.isLargeScopeOpen());
+    }
+
+    // Not saved: it opens closed.
+    OpenEditor again (plugin);
+    CHECK_FALSE (again.editor->getPanel().isLargeScopeOpen());
+}
+
 TEST_CASE ("Editor settings survive closing the editor and reloading the session", "[editor]")
 {
     PluginProcessor plugin;
@@ -364,7 +526,7 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
         CHECK (scope.getScopeView().getRateHz() == ui::editorState::defaultScopeRateHz);
         CHECK_FALSE (scope.getFreezeButton().getToggleState());
 
-        open.editor->setSize (1050, 668);
+        open.editor->setSize (960, 488);
         scope.getFreezeButton().triggerClick();
         REQUIRE (scope.getRateBox().getItemText (0) == "Very slow");
         scope.getRateBox().setSelectedItemIndex (0, juce::sendNotificationSync);
@@ -381,14 +543,14 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
         OpenEditor open (p);
         auto& scope = open.editor->getPanel().getScopeSection();
 
-        CHECK (open.editor->getWidth() == 1050);
-        CHECK (open.editor->getHeight() == 668);
+        CHECK (open.editor->getWidth() == 960);
+        CHECK (open.editor->getHeight() == 488);
         CHECK (scope.getFreezeButton().getToggleState());
         CHECK (scope.getScopeView().isFrozen());
         CHECK (scope.getRateBox().getSelectedItemIndex() == 0);
         CHECK (scope.getScopeView().getRateHz() == 1);
-        CHECK (open.editor->getPanel().getRandomSection().getAmountSlider().getValue() == 40.0);
-        CHECK_FALSE (open.editor->getPanel().getRandomSection().getSlotToggle (4).getToggleState());
+        CHECK (open.editor->getPanel().getRandomControls().getAmountSlider().getValue() == 40.0);
+        CHECK_FALSE (open.editor->getPanel().getRandomControls().getSlotToggle (4).getToggleState());
     };
 
     SECTION ("reopened") { checkRestored (plugin); }
@@ -492,6 +654,7 @@ TEST_CASE ("The routing hint shows once per host with hard MIDI routing", "[edit
             CHECK (dialog->getTitle() == ui::routingHint::getTitle (host));
             CHECK (dialog->getMessage() == ui::routingHint::getSteps (host));
             CHECK_FALSE (dialog->hasCancelButton());
+            CHECK (panel.getLocalBounds().contains (dialog->getCardBounds() + dialog->getPosition()));
             dialog->getConfirmButton().triggerClick();
             settle();
             CHECK (panel.getTopOverlay() == nullptr);
@@ -547,6 +710,12 @@ TEST_CASE ("The editor keeps its aspect ratio and limits", "[editor]")
     constrainer->checkBounds (tooSmall, editor.getBounds(), {}, false, false, true, true);
     CHECK (tooSmall.getWidth() >= juce::roundToInt (ui::MainPanel::width * PluginEditor::minScale));
     CHECK (std::abs ((double) tooSmall.getWidth() / tooSmall.getHeight() - (double) ui::MainPanel::width / ui::MainPanel::height) < 0.01);
+
+    CHECK (PluginEditor::minScale == 0.75);
+    CHECK (PluginEditor::maxScale == 2.0);
+    juce::Rectangle<int> tooLarge (0, 0, 10000, 10000);
+    constrainer->checkBounds (tooLarge, editor.getBounds(), {}, false, false, true, true);
+    CHECK (tooLarge.getWidth() <= juce::roundToInt (ui::MainPanel::width * PluginEditor::maxScale));
 
     // The panel is scaled to fill the editor.
     editor.setSize (ui::MainPanel::width * 3 / 2, ui::MainPanel::height * 3 / 2);
@@ -604,7 +773,8 @@ TEST_CASE ("The scope draws what the processor publishes", "[editor][scope]")
 
 // Not run by default: renders the editor to a PNG for a look at the layout.
 //   WAVE_RIDER_SCREENSHOT=/path/to/file.png ./build/Tests "[.layoutshot]"
-// WAVE_RIDER_SCREENSHOT_OVERLAY=saveas, rename or replace opens that preset overlay.
+// WAVE_RIDER_SCREENSHOT_OVERLAY=saveas, rename or replace opens that preset overlay;
+// scope opens the large scope, random the randomiser options.
 TEST_CASE ("Editor layout screenshot", "[.layoutshot]")
 {
     const auto path = juce::SystemStats::getEnvironmentVariable ("WAVE_RIDER_SCREENSHOT", {});
@@ -647,7 +817,16 @@ TEST_CASE ("Editor layout screenshot", "[.layoutshot]")
     {
         auto& bar = open.editor->getPanel().getGlobalSection().getPresetBar();
 
-        if (overlay == "rename")
+        if (overlay == "scope")
+        {
+            open.editor->getPanel().showLargeScope (true);
+        }
+        else if (overlay == "random")
+        {
+            open.editor->getPanel().getRandomControls().openOptions();
+            settle();
+        }
+        else if (overlay == "rename")
         {
             // Rename needs a user preset; a throwaway root holds one.
             const auto root = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("WaveRiderScreenshot", {});
