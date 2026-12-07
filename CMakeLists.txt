@@ -127,6 +127,10 @@ file(GLOB FactoryPresetFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/pres
 juce_add_binary_data(FactoryPresets HEADER_NAME FactoryPresets.h NAMESPACE FactoryPresets SOURCES ${FactoryPresetFiles})
 set_target_properties(FactoryPresets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
+# The logo in the editor's header: the app icon, drawn as vectors.
+juce_add_binary_data(EditorAssets HEADER_NAME EditorAssets.h NAMESPACE EditorAssets SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon.svg")
+set_target_properties(EditorAssets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
 # MacOS only: Cleans up folder and target organization on Xcode.
 include(XcodePrettify)
 
@@ -195,6 +199,7 @@ message(STATUS "Wave Rider: WAVE_RIDER_LTO=${WAVE_RIDER_LTO} (Release only)")
 target_link_libraries(SharedCode
     INTERFACE
     FactoryPresets
+    EditorAssets
     melatonin_inspector
     juce_audio_utils
     juce_audio_processors

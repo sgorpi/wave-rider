@@ -76,6 +76,9 @@ namespace ui
 
         const juce::String& getTitle() const noexcept { return title; }
 
+        /** The card, centred in the overlay. */
+        juce::Rectangle<int> getCardBounds() const;
+
         void paint (juce::Graphics&) override;
         void resized() override;
         bool keyPressed (const juce::KeyPress&) override;
@@ -91,7 +94,6 @@ namespace ui
         /** How long requestFocus keeps asking. */
         static constexpr juce::uint32 focusRetryMs = 1000;
 
-        juce::Rectangle<int> getCardBounds() const;
         int indexOfFocusedField();
         void timerCallback() override;
         void tryFocus();

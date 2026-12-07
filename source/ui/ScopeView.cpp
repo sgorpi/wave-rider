@@ -51,21 +51,29 @@ namespace ui
         }
     }
 
-    ScopeView::ScopeView (PluginProcessor& p)
+    ScopeFeed::ScopeFeed (PluginProcessor& p)
         : processor (p)
     {
-        setOpaque (true);
         processor.addScopeViewer();
         setRateHz (15);
     }
 
-    ScopeView::~ScopeView()
+    ScopeFeed::~ScopeFeed()
     {
+        jassert (views.empty()); // the views go first
         stopTimer();
         processor.removeScopeViewer();
     }
 
-    void ScopeView::setRateHz (int hz)
+    void ScopeFeed::setFrozen (bool shouldFreeze)
+    {
+        frozen = shouldFreeze;
+
+        for (auto* view : views)
+            view->repaint();
+    }
+
+    void ScopeFeed::setRateHz (int hz)
     {
         if (hz == rateHz)
             return;
@@ -74,13 +82,16 @@ namespace ui
         startTimerHz (rateHz);
     }
 
-    void ScopeView::timerCallback()
+    void ScopeFeed::timerCallback()
     {
         update();
-        repaint();
+
+        for (auto* view : views)
+            if (view->isShowing())
+                view->repaint();
     }
 
-    bool ScopeView::update()
+    bool ScopeFeed::update()
     {
         if (frozen)
             return false;
@@ -91,8 +102,24 @@ namespace ui
             return false;
 
         shown = &exchange.getReadBuffer();
-        updateView (*shown);
+
+        for (auto* view : views)
+            view->updateView (*shown);
+
         return true;
+    }
+
+    //==============================================================================
+    ScopeView::ScopeView (ScopeFeed& f)
+        : feed (f)
+    {
+        setOpaque (true);
+        feed.views.push_back (this);
+    }
+
+    ScopeView::~ScopeView()
+    {
+        std::erase (feed.views, this);
     }
 
     void ScopeView::updateView (const ScopeSnapshot& s)
@@ -108,7 +135,7 @@ namespace ui
 
         half = juce::jlimit (2.0, (double) juce::jmax (2, juce::jmin (s.getPastSamples(), s.getFutureSamples())), half);
 
-        const auto frameSeconds = 1.0 / juce::jmax (1, rateHz);
+        const auto frameSeconds = 1.0 / juce::jmax (1, feed.getRateHz());
         viewHalf = approach (viewHalf, half, frameSeconds);
 
         // Vertical scale from the input in view.
@@ -126,6 +153,8 @@ namespace ui
         g.fillAll (colours::scopeBackground);
 
         const auto plot = getLocalBounds().toFloat().reduced (6.0f, 4.0f).withTrimmedBottom (14.0f);
+
+        const auto* shown = feed.getSnapshot();
 
         if (shown == nullptr || viewHalf <= 0.0)
         {
@@ -152,16 +181,17 @@ namespace ui
         g.fillRect (afterFit);
         g.setFont (juce::FontOptions (10.5f));
         g.setColour (colours::dimText.withAlpha (0.8f));
-        g.drawText ("after the fit", afterFit.withHeight (14.0f).reduced (4.0f, 0.0f), juce::Justification::centredRight, false);
+
+        if (regionNamesShown)
+            g.drawText ("after the fit", afterFit.withHeight (14.0f).withTrimmedRight ((float) topRightInset).reduced (4.0f, 0.0f), juce::Justification::centredRight, false);
 
         const auto window = (double) s.windowSamples;
         const auto windowArea = juce::Rectangle<float>::leftTopRightBottom (xOf (-(window - 1.0)), plot.getY(), xOf (0.0), plot.getBottom());
         g.setColour (colours::foam.withAlpha (0.06f));
         g.fillRect (windowArea);
 
-        g.setFont (juce::FontOptions (10.5f));
-        g.setColour (colours::dimText.withAlpha (0.8f));
-        g.drawText ("window", windowArea.withHeight (14.0f).reduced (4.0f, 0.0f), juce::Justification::centredLeft, false);
+        if (regionNamesShown)
+            g.drawText ("window", windowArea.withHeight (14.0f).reduced (4.0f, 0.0f), juce::Justification::centredLeft, false);
 
         if (s.lookbackSamples > 0)
         {
@@ -169,7 +199,9 @@ namespace ui
             g.setColour (colours::pearlShade.withAlpha (0.3f));
             g.fillRect (lookback);
             g.setColour (colours::dimText.withAlpha (0.8f));
-            g.drawText ("lookback", lookback.translated (0.0f, -14.0f).withHeight (14.0f).reduced (4.0f, 0.0f), juce::Justification::centredLeft, false);
+
+            if (regionNamesShown)
+                g.drawText ("lookback", lookback.translated (0.0f, -14.0f).withHeight (14.0f).reduced (4.0f, 0.0f), juce::Justification::centredLeft, false);
         }
 
         // Grid.
@@ -183,8 +215,16 @@ namespace ui
             const auto x = xOf (ms * samplesPerMs);
             g.setColour (std::abs (k) < 0.5 ? colours::text.withAlpha (0.5f) : colours::scopeGrid);
             g.drawVerticalLine (juce::roundToInt (x), plot.getY(), plot.getBottom());
-            g.setColour (colours::dimText);
-            g.drawText (formatMs (ms), juce::Rectangle<float> (x - 30.0f, plot.getBottom() + 1.0f, 60.0f, 13.0f), juce::Justification::centred, false);
+            // A label that would be cut at the edge is left out.
+            const auto text = formatMs (ms);
+            const auto textWidth = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 2.0f;
+            const auto label = juce::Rectangle<float> (x - textWidth / 2.0f, plot.getBottom() + 1.0f, textWidth, 13.0f);
+
+            if (label.getX() >= 0.0f && label.getRight() <= (float) getWidth())
+            {
+                g.setColour (colours::dimText);
+                g.drawText (text, label, juce::Justification::centred, false);
+            }
         }
 
         g.setColour (colours::scopeGrid);
@@ -335,11 +375,11 @@ namespace ui
 
         g.restoreState();
 
-        if (frozen)
+        if (feed.isFrozen())
         {
             g.setColour (colours::slot (2));
             g.setFont (juce::FontOptions (11.0f).withStyle ("Bold"));
-            g.drawText ("FROZEN", plot.reduced (6.0f, 4.0f), juce::Justification::topRight, false);
+            g.drawText ("FROZEN", plot.reduced (6.0f, 4.0f).withTrimmedRight ((float) topRightInset), juce::Justification::topRight, false);
         }
     }
 }

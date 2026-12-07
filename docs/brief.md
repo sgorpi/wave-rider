@@ -33,7 +33,7 @@ Each reading ("evaluation slot") can be placed back into the output at a differe
 
 ## User interface
 
-Native JUCE editor. A scope shows the recent waveform, the fitted polynomial drawn over its window and extended to the read positions, and a marker per slot. It refreshes slowly (or freezes) so it can be read. Below it: global knobs, the modulation sources, and four slot strips.
+Native JUCE editor, everything on one page. Global (presets, randomiser, the fit and the mix) and the modulation sources sit on top; below them the four slots are rows of one matrix, so each control lines up with the same control in the other slots, with Tone to their right. A scope strip shows the recent waveform, the fitted polynomial drawn over its window and extended to the read positions, and a marker per slot. It refreshes slowly (or freezes) so it can be read, and opens large over the modulation section.
 
 ## What "done" sounds and looks like
 

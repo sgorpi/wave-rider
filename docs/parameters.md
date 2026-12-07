@@ -177,7 +177,7 @@ Notes:
 - **Scope freeze / refresh rate** (Very slow 1, Slow 5, Medium 15, Fast 30 redraws per second; default Medium) and the **editor size**: editor-only state, stored as properties of an `Editor` child of the plugin state tree, not automatable.
 - **Randomiser settings** (amount, ticked groups, ticked slots): stored as a `Randomiser` child of the plugin state tree, not automatable. See "Randomiser groups" below.
 - **Current preset** (name, source, path, modified flag): stored as a `Preset` child of the plugin state tree, not automatable. A preset file holds every parameter above except `bypass`. See presets.md.
-- **Which envelope the editor shows** (the 1 and 2 buttons): not stored; the editor opens on envelope 1.
+- **Whether the large scope is open**: not stored; the editor opens with it closed.
 - **MIDI routing hint dismissed**: one flag per host, per user and machine, in a settings file in the user's application data folder. Not in the session. See architecture.md, "MIDI routing hint".
 
 ## Randomiser groups

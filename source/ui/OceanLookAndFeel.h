@@ -73,5 +73,8 @@ namespace ui
         juce::Label* createSliderTextBox (juce::Slider&) override;
 
         void drawCornerResizer (juce::Graphics&, int w, int h, bool isMouseOver, bool isMouseDragging) override;
+
+        void drawCallOutBoxBackground (juce::CallOutBox&, juce::Graphics&, const juce::Path&, juce::Image&) override;
+        int getCallOutBoxBorderSize (const juce::CallOutBox&) override { return 16; }
     };
 }

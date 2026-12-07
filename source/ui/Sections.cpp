@@ -1,4 +1,4 @@
-/*  Wave Rider — the editor's header, scope, global, tone and modulation sections
+/*  Wave Rider — the editor's header, global, scope, tone and modulation sections
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -7,6 +7,7 @@
 
 #include "../Parameters.h"
 #include "../PluginProcessor.h"
+#include "EditorAssets.h"
 #include "EditorState.h"
 #include "OceanLookAndFeel.h"
 
@@ -14,32 +15,51 @@ namespace ui
 {
     namespace id = params::id;
 
+    namespace
+    {
+        constexpr int captionHeight = 16;
+
+        /** A row of main knobs, each in the middle of its cell, left to right. */
+        void layoutKnobs (juce::Rectangle<int> row, std::initializer_list<Knob*> knobs, int cellWidth)
+        {
+            for (auto* knob : knobs)
+                knob->setBounds (row.removeFromLeft (cellWidth).withSizeKeepingCentre (knobSize::mainWidth, knobSize::height));
+        }
+    }
+
     //==============================================================================
     HeaderBar::HeaderBar (Apvts& apvts)
-        : bypass (apvts, id::bypass, "Bypass")
+        : logo (juce::Drawable::createFromImageData (EditorAssets::icon_svg, EditorAssets::icon_svgSize)),
+          lookback (apvts, id::lookback, "Lookback"),
+          wetMode (apvts, id::wetMode, "Wet mode"),
+          bypass (apvts, id::bypass, "Bypass")
     {
-        addAndMakeVisible (bypass);
+        lookback.setLabelOnLeft (64);
+        wetMode.setLabelOnLeft (64);
+        lookback.getBox().setTooltip ("Adds latency so slots can place their values in the past. Not automatable.");
+        wetMode.getBox().setTooltip ("Residual plays only what the polynomial could not follow.");
+
+        for (auto* c : std::initializer_list<juce::Component*> { &lookback, &wetMode, &bypass })
+            addAndMakeVisible (c);
     }
 
     void HeaderBar::paint (juce::Graphics& g)
     {
         auto area = getLocalBounds();
 
-        // A small wave with a rider's crest in front of the name.
-        const auto icon = area.removeFromLeft (44).toFloat().reduced (4.0f, 6.0f);
-        juce::Path wave;
-        wave.startNewSubPath (icon.getX(), icon.getCentreY() + 4.0f);
+        // The app icon, tile and all.
+        const auto icon = area.removeFromLeft (area.getHeight()).toFloat().reduced (2.0f);
 
-        for (float x = 0.0f; x <= 1.0f; x += 0.02f)
-            wave.lineTo (icon.getX() + x * icon.getWidth(), icon.getCentreY() + 4.0f - std::sin (x * juce::MathConstants<float>::twoPi * 1.25f) * icon.getHeight() * 0.38f);
+        if (logo != nullptr)
+            logo->drawWithin (g, icon, juce::RectanglePlacement::centred, 1.0f);
 
-        g.setColour (colours::foam);
-        g.strokePath (wave, juce::PathStrokeType (2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        area.removeFromLeft (10);
 
-        g.setColour (colours::pearl);
-        g.setFont (juce::FontOptions (21.0f).withStyle ("Bold"));
+        const juce::Font titleFont (juce::FontOptions (21.0f).withStyle ("Bold"));
         const auto title = juce::String ("WAVE RIDER");
-        const auto titleWidth = juce::GlyphArrangement::getStringWidthInt (juce::Font (juce::FontOptions (21.0f).withStyle ("Bold")), title);
+        const auto titleWidth = juce::GlyphArrangement::getStringWidthInt (titleFont, title);
+        g.setColour (colours::text);
+        g.setFont (titleFont);
         g.drawText (title, area.removeFromLeft (titleWidth + 6), juce::Justification::centredLeft);
 
         g.setColour (colours::dimText);
@@ -49,14 +69,55 @@ namespace ui
 
     void HeaderBar::resized()
     {
-        bypass.setBounds (getLocalBounds().removeFromRight (84).reduced (0, 4));
+        auto area = getLocalBounds().reduced (0, 5);
+        bypass.setBounds (area.removeFromRight (76));
+        area.removeFromRight (14);
+        wetMode.setBounds (area.removeFromRight (64 + 100));
+        area.removeFromRight (14);
+        lookback.setBounds (area.removeFromRight (64 + 84));
     }
 
     //==============================================================================
-    ScopeSection::ScopeSection (PluginProcessor& processor, juce::ValueTree& state)
+    ScopeStrip::ScopeStrip (ScopeFeed& feed)
+        : view (feed),
+          expandButton ("Large scope", glyphs::expand)
+    {
+        modeBox.addItem ("Live", 1);
+        modeBox.setSelectedId (1, juce::dontSendNotification);
+        modeBox.setTooltip ("What the scope shows. Live: the input around the fit, and where each slot reads and lands.");
+
+        expandButton.setClickingTogglesState (true);
+        expandButton.setTooltip ("Opens a large scope over the Modulation section.");
+        expandButton.onClick = [this] {
+            if (onExpand != nullptr)
+                onExpand (expandButton.getToggleState());
+        };
+
+        view.setRegionNamesShown (false);
+
+        addAndMakeVisible (view);
+        addAndMakeVisible (modeBox);
+        addAndMakeVisible (expandButton);
+    }
+
+    void ScopeStrip::resized()
+    {
+        view.setBounds (getLocalBounds());
+
+        // Over the scope's top right corner, which it keeps free of labels.
+        auto bar = getLocalBounds().reduced (4).removeFromTop (20);
+        expandButton.setBounds (bar.removeFromRight (22));
+        bar.removeFromRight (4);
+        modeBox.setBounds (bar.removeFromRight (84));
+        view.setTopRightInset (getWidth() - modeBox.getX() + 2);
+    }
+
+    //==============================================================================
+    ScopeSection::ScopeSection (ScopeFeed& feed, juce::ValueTree& state)
         : Section ("Scope"),
           pluginState (state),
-          scope (processor)
+          scope (feed),
+          closeButton ("Close the large scope", glyphs::close)
     {
         setAccent (*this, colours::foam);
 
@@ -65,7 +126,6 @@ namespace ui
         freezeButton.onClick = [this] {
             const auto frozen = freezeButton.getToggleState();
             scope.setFrozen (frozen);
-            scope.repaint();
             editorState::get (pluginState).setProperty (editorState::scopeFreeze, frozen, nullptr);
         };
 
@@ -81,9 +141,15 @@ namespace ui
             editorState::get (pluginState).setProperty (editorState::scopeRateHz, editorState::scopeRatesHz[(size_t) index], nullptr);
         };
 
+        closeButton.onClick = [this] {
+            if (onClose != nullptr)
+                onClose();
+        };
+
         addAndMakeVisible (scope);
         addAndMakeVisible (freezeButton);
         addAndMakeVisible (rateBox);
+        addAndMakeVisible (closeButton);
 
         refresh();
     }
@@ -97,118 +163,109 @@ namespace ui
         const bool frozen = editorState::get (pluginState).getProperty (editorState::scopeFreeze, false);
         freezeButton.setToggleState (frozen, juce::dontSendNotification);
         scope.setFrozen (frozen);
-        scope.repaint();
     }
 
     void ScopeSection::resized()
     {
-        auto bar = getTitleBarRight (170);
+        auto bar = getTitleBarRight (220);
+        closeButton.setBounds (bar.removeFromRight (22));
+        bar.removeFromRight (12);
         freezeButton.setBounds (bar.removeFromRight (64));
-        bar.removeFromRight (8);
-        rateBox.setBounds (bar);
+        bar.removeFromRight (6);
+        rateBox.setBounds (bar.removeFromRight (100));
 
         scope.setBounds (getLocalBounds().withTrimmedTop (titleHeight).reduced (6, 0).withTrimmedBottom (6));
     }
 
     //==============================================================================
-    GlobalSection::GlobalSection (PluginProcessor& processor, OverlayHost& overlayHost)
+    GlobalSection::GlobalSection (PluginProcessor& processor, OverlayHost& overlayHost, ScopeFeed& feed, juce::Component& popupParent)
         : Section ("Global"),
           presetBar (processor, overlayHost),
+          random (processor.randomiser, popupParent),
           input (processor.apvts, id::inputGainDb, "Input"),
           preFilter (processor.apvts, id::preFilterHz, "Pre-filter"),
           degree (processor.apvts, id::polyDegree, "Degree"),
           window (processor.apvts, id::polyWindowMs, "Window"),
-          lookback (processor.apvts, id::lookback, "Lookback"),
-          wetMode (processor.apvts, id::wetMode, "Wet mode"),
+          peakCut (processor.apvts, id::peakCutDb, "Peak Cut"),
           mix (processor.apvts, id::mix, "Mix"),
-          output (processor.apvts, id::outputGainDb, "Output")
+          output (processor.apvts, id::outputGainDb, "Output"),
+          strip (feed)
     {
         setAccent (*this, colours::foam);
-        addAndMakeVisible (presetBar);
-        lookback.getBox().setTooltip ("Adds latency so slots can place their values in the past. Not automatable.");
-        wetMode.getBox().setTooltip ("Residual plays only what the polynomial could not follow.");
+        peakCut.getSlider().setTooltip ("Peak Cut: cuts the peak that the fit puts at the same frequency in every slot. It follows Degree and Window.");
 
-        for (auto* c : std::initializer_list<juce::Component*> { &input, &preFilter, &degree, &window, &lookback, &wetMode, &mix, &output })
+        for (auto* c : std::initializer_list<juce::Component*> { &presetBar, &random, &input, &preFilter, &degree, &window, &peakCut, &mix, &output, &strip })
             addAndMakeVisible (c);
     }
 
     void GlobalSection::resized()
     {
         auto area = getContentBounds();
-        presetBar.setBounds (area.removeFromTop (26).withTrimmedTop (2));
+
+        auto top = area.removeFromTop (24);
+        random.setBounds (top.removeFromRight (156));
+        top.removeFromRight (10);
+        presetBar.setBounds (top);
         area.removeFromTop (6);
-        const auto rowHeight = area.getHeight() / 2;
 
-        auto top = area.removeFromTop (rowHeight).reduced (0, 2);
-        const auto cell = top.getWidth() / 4;
+        const auto knobs = { &input, &preFilter, &degree, &window, &peakCut, &mix, &output };
+        layoutKnobs (area.removeFromTop (knobSize::height), knobs, area.getWidth() / (int) knobs.size());
+        area.removeFromTop (6);
 
-        for (auto* knob : { &input, &preFilter, &degree, &window })
-            knob->setBounds (top.removeFromLeft (cell).reduced (3, 0));
-
-        auto bottom = area.reduced (0, 2);
-        lookback.setBounds (bottom.removeFromLeft (cell).reduced (4, 0).withSizeKeepingCentre (cell - 8, 40));
-        wetMode.setBounds (bottom.removeFromLeft (cell).reduced (4, 0).withSizeKeepingCentre (cell - 8, 40));
-        mix.setBounds (bottom.removeFromLeft (cell).reduced (3, 0));
-        output.setBounds (bottom.reduced (3, 0));
+        strip.setBounds (area);
     }
 
     //==============================================================================
     ToneSection::ToneSection (Apvts& apvts)
         : Section ("Tone"),
-          peakCut (apvts, id::peakCutDb, "Peak cut"),
           evalDrive (apvts, id::evalDriveDb, "Drive"),
           evalGritType (apvts, id::evalGritType, "Grit type"),
           evalGrit (apvts, id::evalGrit, "Grit"),
           totalDrive (apvts, id::totalDriveDb, "Drive"),
           totalGritType (apvts, id::totalGritType, "Grit type"),
           totalGrit (apvts, id::totalGrit, "Grit"),
-          hardClip (apvts, id::hardClipOn, "Hard clip"),
-          clipLevel (apvts, id::hardClipDb, "Clip level")
+          hardClip (apvts, id::hardClipOn, "Clip"),
+          clipLevel (apvts, id::hardClipDb, "Level")
     {
         setAccent (*this, colours::slot (1));
-        peakCut.getSlider().setTooltip ("Cuts the peak that the fit puts at the same frequency in every slot. It follows Degree and Window.");
+        evalGritType.setLabelHeight (0);
+        totalGritType.setLabelHeight (0);
+        evalDrive.getSlider().setTooltip ("Eval Drive: into the shaper on the sum of the slots, before the mix.");
+        totalDrive.getSlider().setTooltip ("Total Drive: into the shaper after the mix.");
+        hardClip.setTooltip ("Hard clip: clips the output at Level, after the total shaper.");
 
-        for (auto* c : std::initializer_list<juce::Component*> { &peakCut, &evalDrive, &evalGritType, &evalGrit, &totalDrive, &totalGritType, &totalGrit, &hardClip, &clipLevel })
+        for (auto* c : std::initializer_list<juce::Component*> { &evalDrive, &evalGritType, &evalGrit, &totalDrive, &totalGritType, &totalGrit, &hardClip, &clipLevel })
             addAndMakeVisible (c);
     }
 
     void ToneSection::paint (juce::Graphics& g)
     {
         Section::paint (g);
-        drawCaption (g, evalCaption, "PEAK CUT AND EVAL SHAPER  (sum of the slots)", colours::dimText);
-        drawCaption (g, totalCaption, "TOTAL SHAPER  (after the mix)", colours::dimText);
+        drawCaption (g, evalCaption, "EVAL SHAPER", colours::dimText);
+        drawCaption (g, totalCaption, "TOTAL SHAPER", colours::dimText);
         drawCaption (g, clipCaption, "HARD CLIP", colours::dimText);
     }
 
     void ToneSection::resized()
     {
         auto area = getContentBounds();
-        const auto rowHeight = area.getHeight() / 3;
+        const auto cell = area.getWidth() / 2;
 
-        // Four cells per row; the total shaper's row leaves the first one empty,
-        // so each control sits under its counterpart.
-        const auto layoutShaper = [&] (juce::Rectangle<int>& caption, Knob* peak, Knob& drive, Choice& type, Knob& grit) {
-            auto row = area.removeFromTop (rowHeight);
-            caption = row.removeFromTop (16);
-            const auto cell = row.getWidth() / 4;
-            const auto first = row.removeFromLeft (cell);
-
-            if (peak != nullptr)
-                peak->setBounds (first.reduced (8, 0));
-
-            drive.setBounds (row.removeFromLeft (cell).reduced (8, 0));
-            type.setBounds (row.removeFromLeft (cell).reduced (4, 0).withSizeKeepingCentre (cell - 8, 40));
-            grit.setBounds (row.reduced (8, 0));
+        // Caption, type, then Drive and Grit.
+        const auto layoutShaper = [&] (juce::Rectangle<int>& caption, Knob& drive, Choice& type, Knob& grit) {
+            caption = area.removeFromTop (captionHeight);
+            type.setBounds (area.removeFromTop (22));
+            layoutKnobs (area.removeFromTop (knobSize::height), { &drive, &grit }, cell);
+            area.removeFromTop (4);
         };
 
-        layoutShaper (evalCaption, &peakCut, evalDrive, evalGritType, evalGrit);
-        layoutShaper (totalCaption, nullptr, totalDrive, totalGritType, totalGrit);
+        layoutShaper (evalCaption, evalDrive, evalGritType, evalGrit);
+        layoutShaper (totalCaption, totalDrive, totalGritType, totalGrit);
 
-        auto row = area;
-        clipCaption = row.removeFromTop (16);
-        const auto cell = row.getWidth() / 4;
-        hardClip.setBounds (row.removeFromLeft (cell).withSizeKeepingCentre (cell - 8, 24));
-        clipLevel.setBounds (row.removeFromLeft (cell).reduced (4, 0));
+        clipCaption = area.removeFromTop (captionHeight);
+        auto row = area.removeFromTop (knobSize::height);
+        hardClip.setBounds (row.removeFromLeft (cell).withSizeKeepingCentre (cell - 10, 24).translated (0, 2));
+        clipLevel.setBounds (row.withSizeKeepingCentre (knobSize::mainWidth, knobSize::height));
     }
 
     //==============================================================================
@@ -221,6 +278,8 @@ namespace ui
           restart (apvts, lfo == 1 ? id::lfo1Restart : id::lfo2Restart, "Restart"),
           syncWatcher (apvts, lfo == 1 ? id::lfo1Sync : id::lfo2Sync, [this] (float v) { updateSync (v >= 0.5f); })
     {
+        shape.setLabelHeight (0);
+        restart.setLabelHeight (0);
         sync.setTooltip ("Sync: the rate follows the host tempo as a note division.");
         restart.getBox().setTooltip ("Song: the phase follows the host transport. Every note / First note: a note-on restarts the cycle at Phase.");
     }
@@ -242,17 +301,20 @@ namespace ui
 
     void ModulationSection::LfoControls::layout (juce::Rectangle<int> area)
     {
-        auto rateArea = area.removeFromLeft (80).withTrimmedBottom (14);
-        rate.setBounds (rateArea);
-        division.setBounds (rateArea.withSizeKeepingCentre (rateArea.getWidth(), 40));
-        phase.setBounds (area.removeFromLeft (64).withTrimmedBottom (14));
-        area.removeFromLeft (6);
+        // The Division box is wider than a knob: the names are long.
+        auto rateArea = area.removeFromLeft (90);
+        rate.setBounds (rateArea.withSizeKeepingCentre (knobSize::mainWidth, knobSize::height));
+        division.setBounds (rateArea.reduced (3, 0).withTrimmedBottom (14));
+        phase.setBounds (area.removeFromLeft (knobSize::mainWidth));
+        area.removeFromLeft (8);
 
-        sync.setBounds (area.removeFromTop (22).withTrimmedRight (area.getWidth() / 2));
-        area.removeFromTop (4);
-        shape.setBounds (area.removeFromTop (38));
-        area.removeFromTop (2);
-        restart.setBounds (area.removeFromTop (38));
+        // Sync, Shape and Restart stacked.
+        auto stack = area.removeFromLeft (112);
+        sync.setBounds (stack.removeFromTop (22).withTrimmedRight (stack.getWidth() / 2));
+        stack.removeFromTop (2);
+        shape.setBounds (stack.removeFromTop (22));
+        stack.removeFromTop (2);
+        restart.setBounds (stack.removeFromTop (22));
     }
 
     ModulationSection::EnvelopeControls::EnvelopeControls (Apvts& apvts, int envelope)
@@ -284,82 +346,49 @@ namespace ui
 
         for (auto* env : { &env1, &env2 })
             for (auto* knob : env->all())
-                addChildComponent (knob);
-
-        for (auto* button : { &env1Button, &env2Button })
-        {
-            button->setTooltip ("The envelope the knobs show. Both start on every note-on.");
-            addAndMakeVisible (button);
-        }
-
-        env1Button.onClick = [this] { showEnvelope (0); };
-        env2Button.onClick = [this] { showEnvelope (1); };
-        showEnvelope (0);
-    }
-
-    void ModulationSection::showEnvelope (int index)
-    {
-        shownEnvelope = juce::jlimit (0, 1, index);
-
-        for (auto* knob : env1.all())
-            knob->setVisible (shownEnvelope == 0);
-
-        for (auto* knob : env2.all())
-            knob->setVisible (shownEnvelope == 1);
-
-        env1Button.setToggleState (shownEnvelope == 0, juce::dontSendNotification);
-        env2Button.setToggleState (shownEnvelope == 1, juce::dontSendNotification);
-        repaint();
+                addAndMakeVisible (knob);
     }
 
     void ModulationSection::paint (juce::Graphics& g)
     {
         Section::paint (g);
-        drawCaption (g, glideCaption, "NOTE", colours::dimText);
+        drawCaption (g, noteCaption, "NOTE", colours::dimText);
         drawCaption (g, lfo1Caption, "LFO 1", colours::dimText);
         drawCaption (g, lfo2Caption, "LFO 2", colours::dimText);
-        drawCaption (g, envCaption, shownEnvelope == 0 ? "ENVELOPE 1" : "ENVELOPE 2", colours::dimText);
+        drawCaption (g, env1Caption, "ENV 1", colours::dimText);
+        drawCaption (g, env2Caption, "ENV 2", colours::dimText);
     }
 
     void ModulationSection::resized()
     {
-        auto area = getContentBounds();
-        constexpr int gap = 10;
+        auto area = getContentBounds().withTrimmedTop (2);
+        constexpr int gap = 24;
 
-        const auto column = [&] (int width, juce::Rectangle<int>& caption) {
-            auto c = area.removeFromLeft (width);
-            area.removeFromLeft (gap);
-            caption = c.removeFromTop (16).withTrimmedRight (6);
-            return c.reduced (0, 2);
+        // First row: the note, then the LFOs.
+        auto top = area.removeFromTop (captionHeight + knobSize::height);
+        area.removeFromTop (8);
+
+        const auto column = [] (juce::Rectangle<int>& row, int width, juce::Rectangle<int>& caption) {
+            auto c = row.removeFromLeft (width);
+            row.removeFromLeft (gap);
+            caption = c.removeFromTop (captionHeight).withTrimmedRight (gap / 2);
+            return c;
         };
 
-        glide.setBounds (column (60, glideCaption).withTrimmedBottom (14));
+        glide.setBounds (column (top, knobSize::mainWidth + 10, noteCaption).withWidth (knobSize::mainWidth));
 
-        // The note light at the end of the NOTE caption.
-        noteLight.setBounds (glideCaption.removeFromRight (12).withSizeKeepingCentre (12, 12));
-        glideCaption.removeFromRight (2);
+        // The note light right after the NOTE caption's text.
+        noteLight.setBounds (noteCaption.getX() + 36, noteCaption.getCentreY() - 6, 12, 12);
 
-        lfo1.layout (column (250, lfo1Caption));
-        lfo2.layout (column (250, lfo2Caption));
+        const auto lfoWidth = (top.getWidth() - gap) / 2;
+        lfo1.layout (column (top, lfoWidth, lfo1Caption));
+        lfo2.layout (column (top, top.getWidth(), lfo2Caption));
 
-        auto env = column (area.getWidth(), envCaption).withTrimmedBottom (14);
+        // Second row: the envelopes side by side.
+        auto bottom = area.removeFromTop (captionHeight + knobSize::height);
+        const auto envWidth = (bottom.getWidth() - gap) / 2;
 
-        // The 1 and 2 buttons at the end of the caption.
-        env2Button.setBounds (envCaption.removeFromRight (26).withSizeKeepingCentre (26, 15));
-        envCaption.removeFromRight (4);
-        env1Button.setBounds (envCaption.removeFromRight (26).withSizeKeepingCentre (26, 15));
-        envCaption.removeFromRight (6);
-
-        // Both envelopes in the same place; one of them shows.
-        const auto first = env1.all();
-        const auto second = env2.all();
-        const auto cell = env.getWidth() / (int) first.size();
-
-        for (size_t i = 0; i < first.size(); ++i)
-        {
-            const auto bounds = env.removeFromLeft (cell);
-            first[i]->setBounds (bounds);
-            second[i]->setBounds (bounds);
-        }
+        layoutKnobs (column (bottom, envWidth, env1Caption), { &env1.attack, &env1.decay, &env1.sustain, &env1.release, &env1.curve }, envWidth / 5);
+        layoutKnobs (column (bottom, bottom.getWidth(), env2Caption), { &env2.attack, &env2.decay, &env2.sustain, &env2.release, &env2.curve }, envWidth / 5);
     }
 }

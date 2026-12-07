@@ -11,25 +11,33 @@
 namespace ui
 {
     MainPanel::MainPanel (PluginProcessor& processor)
-        : header (processor.apvts),
-          scope (processor, processor.apvts.state),
-          global (processor, *this),
-          tone (processor.apvts),
+        : scopeFeed (processor),
+          header (processor.apvts),
+          global (processor, *this, scopeFeed, *this),
           modulation (processor.apvts, [&processor] { return processor.getNoteOnCount(); }),
-          random (processor.randomiser)
+          scope (scopeFeed, processor.apvts.state),
+          slots (processor.apvts),
+          tone (processor.apvts)
     {
-        static_assert (params::numSlots == 4);
-
-        for (int n = 0; n < params::numSlots; ++n)
-            slots[(size_t) n] = std::make_unique<SlotStrip> (processor.apvts, n + 1);
-
-        for (auto* c : std::initializer_list<juce::Component*> { &header, &scope, &global, &tone, &modulation, &random })
+        for (auto* c : std::initializer_list<juce::Component*> { &header, &global, &modulation, &slots, &tone })
             addAndMakeVisible (c);
 
-        for (auto& slot : slots)
-            addAndMakeVisible (*slot);
+        addChildComponent (scope);
+
+        global.getScopeStrip().onExpand = [this] (bool open) { showLargeScope (open); };
+        scope.onClose = [this] { showLargeScope (false); };
 
         setSize (width, height);
+    }
+
+    void MainPanel::showLargeScope (bool shouldShow)
+    {
+        scope.setVisible (shouldShow);
+        modulation.setVisible (! shouldShow);
+        global.getScopeStrip().getExpandButton().setToggleState (shouldShow, juce::dontSendNotification);
+
+        if (shouldShow)
+            scope.toFront (false);
     }
 
     MainPanel::~MainPanel()
@@ -78,7 +86,7 @@ namespace ui
     void MainPanel::refreshFromState()
     {
         scope.refresh();
-        random.refresh();
+        global.getRandomControls().refresh();
     }
 
     void MainPanel::showRoutingHintIfNeeded (std::unique_ptr<routingHint::Services> services)
@@ -125,41 +133,27 @@ namespace ui
     void MainPanel::resized()
     {
         constexpr int margin = 10;
-        constexpr int gap = 10;
-        constexpr int rightWidth = 380;
+        constexpr int gap = 8;
+        constexpr int modulationWidth = 680;
+        constexpr int bandHeight = 208;
 
-        auto area = getLocalBounds().reduced (margin, 8);
+        auto area = getLocalBounds().reduced (margin, 0).withTrimmedTop (8);
 
-        header.setBounds (area.removeFromTop (32));
-        area.removeFromTop (8);
+        header.setBounds (area.removeFromTop (34));
 
-        auto right = area.removeFromRight (rightWidth);
-        area.removeFromRight (gap);
-        auto& left = area;
+        // Global and Modulation side by side; the large scope covers Modulation.
+        auto band = area.removeFromTop (bandHeight);
+        modulation.setBounds (band.removeFromRight (modulationWidth));
+        scope.setBounds (modulation.getBounds());
+        band.removeFromRight (gap);
+        global.setBounds (band);
+        area.removeFromTop (gap);
 
-        constexpr int topHeight = 260;
-        constexpr int middleHeight = 390;
-
-        scope.setBounds (left.removeFromTop (topHeight));
-        global.setBounds (right.removeFromTop (topHeight));
-        left.removeFromTop (gap);
-        right.removeFromTop (gap);
-
-        auto strips = left.removeFromTop (middleHeight);
-        const auto stripWidth = (strips.getWidth() - 3 * gap) / 4;
-
-        for (auto& slot : slots)
-        {
-            slot->setBounds (strips.removeFromLeft (stripWidth));
-            strips.removeFromLeft (gap);
-        }
-
-        tone.setBounds (right.removeFromTop (middleHeight));
-        left.removeFromTop (gap);
-        right.removeFromTop (gap);
-
-        modulation.setBounds (left);
-        random.setBounds (right);
+        // The slot matrix, and Tone after it in signal order.
+        auto bottom = area.removeFromTop (SlotMatrix::height);
+        slots.setBounds (bottom.removeFromLeft (SlotMatrix::width));
+        bottom.removeFromLeft (gap);
+        tone.setBounds (bottom);
 
         for (auto& overlay : overlays)
             overlay->setBounds (getLocalBounds());

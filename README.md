@@ -19,6 +19,7 @@ Wave Rider follows your sound with a smooth curve: a polynomial fitted to the la
 - Two LFOs (tempo sync, locked to the song position), two envelopes with curves, and MIDI note tracking with glide.
 - Two shapers with drive and grit (Bias, Foldback, Bit Crush), a hard clip, and Residual mode: only what the curve could not follow.
 - A scope that shows the input, the fitted curve and where each slot reads.
+- Every control on one page. The slots are rows that line up, so a knob sits in the same place in each slot. The editor scales from 75 % to 200 %.
 - 23 factory presets, user presets shared by all plugin formats, and a randomiser with undo.
 - A fixed safety clip: no setting can blow up your speakers.
 - VST3, AU, CLAP and Standalone for Linux, macOS and Windows.

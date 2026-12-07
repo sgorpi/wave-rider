@@ -303,11 +303,35 @@ Not built yet (see roadmap.md): so far no aliasing has been heard that bothers. 
 
 Before building it, measure the alias levels of each shaper on a high sine at 44.1/48 kHz, so the gain can be judged.
 
+## Editor
+
+The editor is native JUCE (`source/ui/`). `MainPanel` lays everything out once at a fixed design size, 1200 × 610. The editor scales it as a whole with a transform, from 75 % to 200 %, and keeps the aspect ratio. The width is saved in the `Editor` child; a size saved with another aspect ratio keeps its width and takes the current ratio.
+
+```
+┌ header: logo, name, version ─────────────── Lookback, Wet mode, Bypass ┐
+├ GLOBAL ───────────────────────────┬ MODULATION (or the large scope) ───┤
+│ presets      Randomise, ▾, Undo   │ NOTE      LFO 1        LFO 2       │
+│ Input … Peak Cut, Mix, Output     │ ENV 1              ENV 2           │
+│ scope strip   [Live ▾] [expand]   │                                    │
+├ READ ── link ── INJECT ── OUTPUT ── CEILING ──────────┬ TONE ──────────┤
+│ SLOT 1                                                │ eval shaper    │
+│ SLOT 2   one row per slot, the same columns           │ total shaper   │
+│ SLOT 3                                                │ hard clip      │
+│ SLOT 4                                                │                │
+└───────────────────────────────────────────────────────┴────────────────┘
+```
+
+- **Two knob sizes** (`ui::knobSize`). Main knobs (cell 64 × 70, dial 42) everywhere, except the modulation depths, which are smaller (cell 50 × 70, dial 34). A depth knob keeps its name and value on the same lines as a main knob, so a row of mixed knobs reads straight across.
+- **Slot matrix** (`SlotRow`, `SlotMatrix`): one row per slot, with the columns in `SlotRow::Columns`, so the same control sits at the same x in every slot. The chain between READ and INJECT is the slot's Link; while it is lit, Inject is disabled.
+- **Scope**: one `ScopeFeed` fetches the snapshots (see "Scope data") at the chosen rate and hands each to every `ScopeView`. The strip under the global knobs and the large view both draw from it: the exchange has a single reader. The large view opens over the Modulation section, which hides while it is open; Global and the slots stay usable. Rate and Freeze are in the large view and act on the feed, so on the strip as well. Whether the large view is open is not saved.
+- **Randomiser options**: Randomise, ▾ and Undo sit in Global. ▾, or a right click on Randomise, opens the amount and the tick boxes in a `juce::CallOutBox` that is a child of the panel, not a native window, so it scales with the editor. It stays open while boxes are ticked; a click outside closes it. The options component lives as long as the editor, so its settings are always in view of the tests.
+- **Overlays** (preset dialogs, the MIDI routing hint) cover the whole panel and scale with it, so a card that fits at 100 % fits at every size.
+
 ## Scope data (audio → editor)
 
 The processor keeps the fit's input on channel 0 (after the pre-filter blend) in a ring of 150 ms. While at least one scope is open (`addScopeViewer` / `removeScopeViewer`), the audio thread takes the fit and the slots at most 30 times per second, at a sample: the 9 normalised coefficients of the fit being read, `W`, the target degree, the Lookback, and each slot's position, inject offset (limited to `−L .. +50 ms` as the audio path limits it) and whether it is audible. 50 ms later it publishes a `ScopeSnapshot` (`source/dsp/ScopeSnapshot.h`) with these and the ring in order, so the snapshot holds 100 ms of input up to the fit's newest sample and the 50 ms of input after it. The captures wait in a fixed FIFO of four (at 30 per second and 50 ms, at most two wait at a time). With no scope open nothing is taken or copied, and a scope that opens starts with an empty FIFO.
 
-The snapshot is a fixed-size struct (150 ms at 192 kHz; at higher rates the scope shows less time), so filling it never allocates. It is handed over with a triple buffer (`LatestValueExchange`): the audio thread never waits, and the editor always gets the newest snapshot; snapshots it never fetched are overwritten. The editor fetches from a timer at the rate chosen in the scope (Very slow 1, Slow 5, Medium 15, Fast 30 per second), draws from the snapshot in place, and evaluates the polynomial itself with `PolyFit::evaluateNormalised`. Freeze stops fetching.
+The snapshot is a fixed-size struct (150 ms at 192 kHz; at higher rates the scope shows less time), so filling it never allocates. It is handed over with a triple buffer (`LatestValueExchange`): the audio thread never waits, and the editor always gets the newest snapshot; snapshots it never fetched are overwritten. The editor's `ScopeFeed` fetches from a timer at the rate chosen in the large scope (Very slow 1, Slow 5, Medium 15, Fast 30 per second). The views draw from the snapshot in place and evaluate the polynomial themselves with `PolyFit::evaluateNormalised`. Freeze stops fetching.
 
 The scope puts the fit's newest sample in the middle. Left of it is the input the fit has seen; right of it, in a lighter tint, the input that came after it. A slot's value placed at inject offset `q` is mixed with the dry sample of input time `n + q` (with any Lookback, both are delayed by the same `L`), so the inject marker sits over the input sample its value lands on. The picture is 50 ms behind the audio, which does not show at these redraw rates.
 
@@ -501,12 +525,12 @@ source/
   dsp/Shaper.{h,cpp}          drive, grit function table, tanh, DC blocker
   dsp/ScopeSnapshot.h         audio → editor exchange
   ui/OceanLookAndFeel.{h,cpp} colours and drawing of knobs, buttons, boxes
-  ui/Controls.{h,cpp}         Knob, Choice, Toggle (each owns its attachment), Section
-  ui/ScopeView.{h,cpp}        the scope
-  ui/SlotStrip.{h,cpp}        one slot's controls
-  ui/Sections.{h,cpp}         header, scope, global, tone and modulation sections
-  ui/RandomSection.{h,cpp}    the Randomiser's controls
-  ui/MainPanel.{h,cpp}        everything, laid out at 1400 × 890
+  ui/Controls.{h,cpp}         Knob, Choice, Toggle (each owns its attachment), Section, icons
+  ui/ScopeView.{h,cpp}        the scope feed and the scope views
+  ui/SlotRow.{h,cpp}          the slot matrix: one row per slot
+  ui/Sections.{h,cpp}         header, global, scope, tone and modulation sections
+  ui/RandomControls.{h,cpp}   Randomise, Undo and the options call-out
+  ui/MainPanel.{h,cpp}        everything, laid out at 1200 × 610
   ui/EditorState.h            keys of the editor's settings in the state
   ui/PresetBar.{h,cpp}        the preset row at the top of the Global section
   ui/PresetDialogs.{h,cpp}    Save As, Rename and confirm overlays

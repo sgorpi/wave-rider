@@ -5,10 +5,9 @@
 
 #pragma once
 
-#include "RandomSection.h"
 #include "RoutingHint.h"
 #include "Sections.h"
-#include "SlotStrip.h"
+#include "SlotRow.h"
 
 class PluginProcessor;
 
@@ -17,15 +16,17 @@ namespace ui
     /*  Everything in the editor, laid out at one fixed size. The editor
         scales it as a whole, so the layout never has to reflow.
 
-        It also hosts the preset overlays, which cover all of it.
+        It also hosts the preset overlays, which cover all of it, the
+        randomiser's call-out, and the large scope, which covers the
+        Modulation section while it is open.
     */
     class MainPanel : public juce::Component,
                       public OverlayHost,
                       private juce::AsyncUpdater
     {
     public:
-        static constexpr int width = 1400;
-        static constexpr int height = 890;
+        static constexpr int width = 1200;
+        static constexpr int height = 610;
 
         explicit MainPanel (PluginProcessor& processor);
         ~MainPanel() override;
@@ -40,10 +41,17 @@ namespace ui
         void paint (juce::Graphics&) override;
         void resized() override;
 
+        /** Opens or closes the large scope over the Modulation section. It
+            always starts closed. */
+        void showLargeScope (bool shouldShow);
+        bool isLargeScopeOpen() const noexcept { return scope.isVisible(); }
+
+        ScopeFeed& getScopeFeed() noexcept { return scopeFeed; }
         ScopeSection& getScopeSection() noexcept { return scope; }
         GlobalSection& getGlobalSection() noexcept { return global; }
-        RandomSection& getRandomSection() noexcept { return random; }
+        RandomControls& getRandomControls() noexcept { return global.getRandomControls(); }
         ModulationSection& getModulationSection() noexcept { return modulation; }
+        SlotMatrix& getSlotMatrix() noexcept { return slots; }
 
         // OverlayHost
         void showOverlay (std::unique_ptr<Overlay> overlay) override;
@@ -53,13 +61,13 @@ namespace ui
     private:
         void handleAsyncUpdate() override;
 
+        ScopeFeed scopeFeed; // before the views that draw from it
         HeaderBar header;
-        ScopeSection scope;
         GlobalSection global;
-        std::array<std::unique_ptr<SlotStrip>, 4> slots;
-        ToneSection tone;
         ModulationSection modulation;
-        RandomSection random;
+        ScopeSection scope; // after Modulation, so it lies on top
+        SlotMatrix slots;
+        ToneSection tone;
 
         std::unique_ptr<routingHint::Services> routingServices;
 

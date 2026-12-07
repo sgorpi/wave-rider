@@ -20,7 +20,7 @@ Added:
 
 Changed:
 - **The AU is now a MIDI-controlled effect** (type `aumf` instead of `aufx`), so Logic can send it notes: load it in an instrument slot and feed the audio through the side-chain. Logic projects that used the 0.1.0 AU do not find it again; load it anew.
-- The editor is larger (1400 × 890) to make room for the new controls. A saved editor size keeps its width.
+- **New editor layout**, smaller (1200 × 610) and on one page. The slots are rows of one matrix, so each control lines up across the slots, with the modulation depths as smaller knobs. Link is the chain between READ and INJECT. The randomiser's options open from ▾ (or a right click on Randomise) in a panel inside the editor. The scope sits under the global knobs and opens large over the modulation section. The editor scales from 75 % to 200 %; a saved size keeps its width.
 
 Fixed:
 - Fast changes of the Pre-filter no longer click in slots that read far beyond the window at a high degree. The cutoff now glides without corners, the filter follows it every sample, and the 18–20 kHz fade is an S-curve. The Pre-filter sounds the same when it is not moving.

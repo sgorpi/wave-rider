@@ -19,16 +19,37 @@ namespace ui
     /** Sets a component's accent colour (read by OceanLookAndFeel), for it and its children. */
     void setAccent (juce::Component& component, juce::Colour accent);
 
+    /** Sizes shared by every section, so knobs of one kind line up. */
+    namespace knobSize
+    {
+        inline constexpr int mainWidth = 64; // a cell for every knob outside the modulation depths
+        inline constexpr int depthWidth = 50; // a cell for a modulation depth
+        inline constexpr int height = 70; // name, dial and value
+        inline constexpr int mainDial = 42;
+        inline constexpr int depthDial = 34;
+    }
+
     /** A rotary knob with its name above and its value below. */
     class Knob : public juce::Component
     {
     public:
-        Knob (Apvts& apvts, const juce::String& paramId, const juce::String& name);
+        /** Main for every knob outside the modulation depths. A depth dial is
+            smaller; its name and value stay on the same lines as a main
+            knob's, so a row of mixed knobs reads straight across. */
+        enum class Size
+        {
+            main,
+            depth
+        };
+
+        Knob (Apvts& apvts, const juce::String& paramId, const juce::String& name, Size size = Size::main);
 
         juce::Slider& getSlider() noexcept { return slider; }
+        Size getKnobSize() const noexcept { return size; }
         void resized() override;
 
     private:
+        Size size;
         juce::Label label;
         juce::Slider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
         Apvts::SliderAttachment attachment;
@@ -48,13 +69,43 @@ namespace ui
         /** Height of the name above the box; 0 hides it. */
         void setLabelHeight (int height);
 
+        /** Puts the name on the left of the box, in `width`, instead of above it. */
+        void setLabelOnLeft (int width);
+
     private:
         juce::Label label;
         juce::ComboBox box;
         int labelHeight = 14;
+        int labelLeftWidth = 0;
         Apvts::ComboBoxAttachment attachment;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Choice)
+    };
+
+    /** Draws an icon in `area`, in the colour already set. */
+    using Glyph = std::function<void (juce::Graphics&, juce::Rectangle<float> area)>;
+
+    /** Icons for the editor's small buttons. */
+    namespace glyphs
+    {
+        void expand (juce::Graphics&, juce::Rectangle<float> area); // four arrows to the corners
+        void close (juce::Graphics&, juce::Rectangle<float> area); // a cross
+        void chevronDown (juce::Graphics&, juce::Rectangle<float> area);
+        void link (juce::Graphics&, juce::Rectangle<float> area); // two chain links
+    }
+
+    /** A button that draws an icon instead of text, filled in its accent
+        while toggled on, like a toggle. */
+    class GlyphButton : public juce::Button
+    {
+    public:
+        GlyphButton (const juce::String& name, Glyph glyph);
+        void paintButton (juce::Graphics&, bool isHighlighted, bool isDown) override;
+
+    private:
+        Glyph glyph;
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GlyphButton)
     };
 
     /** A bool parameter as a button that lights up while on. */
@@ -63,7 +114,13 @@ namespace ui
     public:
         Toggle (Apvts& apvts, const juce::String& paramId, const juce::String& buttonText);
 
+        /** Draws an icon instead of the text; the text stays as the button's name. */
+        void setGlyph (Glyph newGlyph);
+
+        void paintButton (juce::Graphics&, bool isHighlighted, bool isDown) override;
+
     private:
+        Glyph glyph;
         Apvts::ButtonAttachment attachment;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Toggle)
