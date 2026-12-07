@@ -55,7 +55,7 @@ Outside the window the slot's filter gains a lot of level. The gain grows with t
 - During a degree crossfade, `g` is computed for both degrees and mixed with the crossfade's amount. During a window crossfade, `FitPair::crossfaded` mixes `g` of the old and the new fit, as it mixes their values.
 - Switching Tame fades `g` in and out over 10 ms: `1 + amount × (g − 1)`. Off, the gain is exactly 1 and the slot is bit-identical to one without it.
 - `g` is smooth in the position. Its slope is at most about `63 / W` per sample of position (full law, degree 8, shortest window); the knee and `s < 1` make it gentler.
-- Tame acts before the Ceiling, so the ceiling sees the compensated value.
+- Tame acts before the Ceiling, so the ceiling sees the tamed value.
 - `s` and `x₀` were set by ear: half the law still leaves clipping and distortion at far positions, and the knee removes the drop right at the window edge.
 
 ### Peak cut
