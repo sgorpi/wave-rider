@@ -16,7 +16,7 @@
 
 using Catch::Approx;
 
-// Level comp: slotNLevelComp in docs/parameters.md.
+// Tame: slotNTame in docs/parameters.md.
 
 namespace
 {
@@ -84,14 +84,14 @@ namespace
         frame.gain = 1.0f;
         frame.positionSamples = positionSamples;
         frame.basePositionSamples = positionSamples;
-        frame.levelCompAmount = amount;
+        frame.tameAmount = amount;
         return frame;
     }
 
     struct Curve
     {
-        double strength = EvalSlot::compStrength;
-        double knee = EvalSlot::compKneeWindows;
+        double strength = EvalSlot::tameStrength;
+        double knee = EvalSlot::tameKneeWindows;
     };
 
     /** The full noise law with no knee: sqrt (N (0) / N (p)). */
@@ -99,7 +99,7 @@ namespace
 
     double compensation (const FitPair& fit, double positionSamples, int degree, Curve curve = {})
     {
-        return fit.crossfaded ([&] (const RefreshingFit& f) { return EvalSlot::compGain (f, positionSamples, degree, curve.strength, curve.knee); });
+        return fit.crossfaded ([&] (const RefreshingFit& f) { return EvalSlot::tameCurve (f, positionSamples, degree, curve.strength, curve.knee); });
     }
 
     double toDb (double gain)
@@ -108,7 +108,7 @@ namespace
     }
 }
 
-TEST_CASE ("The noise power is the sum of the fit's squared taps", "[levelcomp]")
+TEST_CASE ("The noise power is the sum of the fit's squared taps", "[tame]")
 {
     const auto window = GENERATE (3, 10, 96);
     const auto degree = GENERATE (range (0, 9));
@@ -140,7 +140,7 @@ TEST_CASE ("The noise power is the sum of the fit's squared taps", "[levelcomp]"
     }
 }
 
-TEST_CASE ("Level comp only attenuates, and is exactly 1 where it does nothing", "[levelcomp]")
+TEST_CASE ("Tame only attenuates, and is exactly 1 where it does nothing", "[tame]")
 {
     const auto degree = GENERATE (range (0, 9));
     CAPTURE (degree);
@@ -149,7 +149,7 @@ TEST_CASE ("Level comp only attenuates, and is exactly 1 where it does nothing",
     SECTION ("off")
     {
         for (const auto p : { -500.0, -50.0, 0.0, 96.0, 1200.0 })
-            CHECK (EvalSlot::levelCompensation (fit, frameAt (p, 0.0), degree, degree, 1.0) == 1.0);
+            CHECK (EvalSlot::tameGain (fit, frameAt (p, 0.0), degree, degree, 1.0) == 1.0);
     }
 
     SECTION ("inside the window, from the oldest to the newest sample")
@@ -193,7 +193,7 @@ TEST_CASE ("Level comp only attenuates, and is exactly 1 where it does nothing",
     }
 }
 
-TEST_CASE ("Level comp is the same distance before and after the window", "[levelcomp]")
+TEST_CASE ("Tame is the same distance before and after the window", "[tame]")
 {
     const auto degree = GENERATE (1, 3, 8);
     const auto window = GENERATE (10, 96);
@@ -207,7 +207,7 @@ TEST_CASE ("Level comp is the same distance before and after the window", "[leve
     }
 }
 
-TEST_CASE ("Level comp strength is a fraction of the noise law in dB", "[levelcomp]")
+TEST_CASE ("Tame strength is a fraction of the noise law in dB", "[tame]")
 {
     const auto degree = GENERATE (1, 3, 5, 8);
     CAPTURE (degree);
@@ -230,7 +230,7 @@ TEST_CASE ("Level comp strength is a fraction of the noise law in dB", "[levelco
     }
 }
 
-TEST_CASE ("The knee makes the cut start with zero slope", "[levelcomp]")
+TEST_CASE ("The knee makes the cut start with zero slope", "[tame]")
 {
     const auto degree = GENERATE (1, 3, 8);
     CAPTURE (degree);
@@ -255,7 +255,7 @@ TEST_CASE ("The knee makes the cut start with zero slope", "[levelcomp]")
     CHECK (farSoft < 0.9 * farHard);
 }
 
-TEST_CASE ("Level comp changes smoothly with the position", "[levelcomp]")
+TEST_CASE ("Tame changes smoothly with the position", "[tame]")
 {
     // The steepest slope of the full law, measured with numpy over degrees
     // 1 .. 8 and windows from degree + 2 samples up, is 63 / W per sample of
@@ -284,7 +284,7 @@ TEST_CASE ("Level comp changes smoothly with the position", "[levelcomp]")
     }
 }
 
-TEST_CASE ("With the full law, white noise outside the window is as loud as at the newest sample", "[levelcomp]")
+TEST_CASE ("With the full law, white noise outside the window is as loud as at the newest sample", "[tame]")
 {
     const auto degree = GENERATE (1, 3, 5, 8);
     CAPTURE (degree);
@@ -318,20 +318,20 @@ TEST_CASE ("With the full law, white noise outside the window is as loud as at t
     }
 }
 
-TEST_CASE ("Level comp follows the base position, not the modulation", "[levelcomp]")
+TEST_CASE ("Tame follows the base position, not the modulation", "[tame]")
 {
     const auto fit = fitOf (96);
 
     auto frame = frameAt (10.0);
     frame.basePositionSamples = 288.0;
-    CHECK (EvalSlot::levelCompensation (fit, frame, 3, 3, 1.0) == Approx (compensation (fit, 288.0, 3)).epsilon (1.0e-12));
+    CHECK (EvalSlot::tameGain (fit, frame, 3, 3, 1.0) == Approx (compensation (fit, 288.0, 3)).epsilon (1.0e-12));
 
     frame.basePositionSamples = -20.0;
     frame.positionSamples = 600.0;
-    CHECK (EvalSlot::levelCompensation (fit, frame, 3, 3, 1.0) == 1.0);
+    CHECK (EvalSlot::tameGain (fit, frame, 3, 3, 1.0) == 1.0);
 }
 
-TEST_CASE ("A slot reports its base position", "[levelcomp]")
+TEST_CASE ("A slot reports its base position", "[tame]")
 {
     EvalSlot slot;
     slot.prepare (sampleRate);
@@ -362,7 +362,7 @@ TEST_CASE ("A slot reports its base position", "[levelcomp]")
     CHECK (frame.basePositionSamples == Approx (1.5 * sampleRate / 220.0));
 }
 
-TEST_CASE ("In the plugin, Level comp keeps part of the boost and lets the LFO swing", "[levelcomp][processor]")
+TEST_CASE ("In the plugin, Tame keeps part of the boost and lets the LFO swing", "[tame][processor]")
 {
     const auto degree = GENERATE (1, 3);
     CAPTURE (degree);
@@ -372,11 +372,11 @@ TEST_CASE ("In the plugin, Level comp keeps part of the boost and lets the LFO s
 
     // Window 2 ms = 96 samples: one window beyond the newest sample, and
     // one window before the oldest.
-    const auto levelAt = [&input, degree] (float positionMs, bool comp) {
+    const auto levelAt = [&input, degree] (float positionMs, bool tamed) {
         PluginProcessor plugin;
         setParam (plugin, "polyDegree", (float) degree);
         setParam (plugin, "slot1PosMs", positionMs);
-        setParam (plugin, "slot1LevelComp", comp ? 1.0f : 0.0f);
+        setParam (plugin, "slot1Tame", tamed ? 1.0f : 0.0f);
         plugin.prepareToPlay (sampleRate, blockSize);
         return rmsDb (render (plugin, input), settle);
     };
@@ -397,7 +397,7 @@ TEST_CASE ("In the plugin, Level comp keeps part of the boost and lets the LFO s
     PluginProcessor plugin;
     setParam (plugin, "slot1PosMs", 2.0f);
     setParam (plugin, "slot1Lfo1Depth", 8.0f); // ±2 ms
-    setParam (plugin, "slot1LevelComp", 1.0f);
+    setParam (plugin, "slot1Tame", 1.0f);
     setParam (plugin, "lfo1RateHz", 5.0f);
     plugin.prepareToPlay (sampleRate, 64);
 
@@ -413,8 +413,8 @@ TEST_CASE ("In the plugin, Level comp keeps part of the boost and lets the LFO s
         if (b >= 150)
         {
             const auto& frame = plugin.getSlotFrame (0);
-            lo = std::min (lo, frame.levelComp);
-            hi = std::max (hi, frame.levelComp);
+            lo = std::min (lo, frame.tame);
+            hi = std::max (hi, frame.tame);
             nearest = std::min (nearest, frame.positionSamples);
             farthest = std::max (farthest, frame.positionSamples);
         }
@@ -425,17 +425,17 @@ TEST_CASE ("In the plugin, Level comp keeps part of the boost and lets the LFO s
     CHECK (hi < 1.0);
 }
 
-TEST_CASE ("Level comp at or before the newest sample is bit-identical to off", "[levelcomp][processor]")
+TEST_CASE ("Tame at or before the newest sample is bit-identical to off", "[tame][processor]")
 {
     const auto positionMs = GENERATE (0.0f, -0.4f, -1.5f);
     CAPTURE (positionMs);
 
     const auto input = makeNoise (blockSize * 40, 0.5f);
 
-    const auto output = [&input, positionMs] (bool comp) {
+    const auto output = [&input, positionMs] (bool tamed) {
         PluginProcessor plugin;
         setParam (plugin, "slot1PosMs", positionMs);
-        setParam (plugin, "slot1LevelComp", comp ? 1.0f : 0.0f);
+        setParam (plugin, "slot1Tame", tamed ? 1.0f : 0.0f);
         plugin.prepareToPlay (sampleRate, blockSize);
         return render (plugin, input);
     };
@@ -452,7 +452,7 @@ TEST_CASE ("Level comp at or before the newest sample is bit-identical to off", 
     CHECK (different == 0);
 }
 
-TEST_CASE ("Level comp does not jump on a switch, a degree change or a window change", "[levelcomp][processor]")
+TEST_CASE ("Tame does not jump on a switch, a degree change or a window change", "[tame][processor]")
 {
     PluginProcessor plugin;
     setParam (plugin, "slot1PosMs", 2.0f); // one window
@@ -464,7 +464,7 @@ TEST_CASE ("Level comp does not jump on a switch, a degree change or a window ch
 
     const auto runSamples = [&] (int numSamples) {
         double worst = 0.0;
-        double previous = plugin.getSlotFrame (0).levelComp;
+        double previous = plugin.getSlotFrame (0).tame;
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -472,7 +472,7 @@ TEST_CASE ("Level comp does not jump on a switch, a degree change or a window ch
                 sample.setSample (ch, 0, random.nextFloat() - 0.5f);
 
             plugin.processBlock (sample, midi);
-            const auto g = plugin.getSlotFrame (0).levelComp;
+            const auto g = plugin.getSlotFrame (0).tame;
             worst = std::max (worst, std::abs (g - previous));
             previous = g;
         }
@@ -481,27 +481,27 @@ TEST_CASE ("Level comp does not jump on a switch, a degree change or a window ch
     };
 
     runSamples (960);
-    CHECK (plugin.getSlotFrame (0).levelComp == 1.0);
+    CHECK (plugin.getSlotFrame (0).tame == 1.0);
 
     // Switched on: a 10 ms fade from 1 to the gain at p = W.
-    setParam (plugin, "slot1LevelComp", 1.0f);
+    setParam (plugin, "slot1Tame", 1.0f);
     CHECK (runSamples (960) < 0.01);
-    const auto atDegree3 = plugin.getSlotFrame (0).levelComp;
+    const auto atDegree3 = plugin.getSlotFrame (0).tame;
     CHECK (atDegree3 < 0.5);
 
     // Degree 3 to 6: the two gains are crossfaded over 10 ms.
     setParam (plugin, "polyDegree", 6.0f);
     CHECK (runSamples (960) < 0.01);
-    const auto atDegree6 = plugin.getSlotFrame (0).levelComp;
+    const auto atDegree6 = plugin.getSlotFrame (0).tame;
     CHECK (atDegree6 < atDegree3);
 
     // Window 2 ms to 1 ms: p is now two windows, and the change is crossfaded.
     setParam (plugin, "polyWindowMs", 1.0f);
     CHECK (runSamples (1920) < 0.01);
-    CHECK (plugin.getSlotFrame (0).levelComp < atDegree6);
+    CHECK (plugin.getSlotFrame (0).tame < atDegree6);
 }
 
-TEST_CASE ("Level comp does not allocate", "[levelcomp][processor]")
+TEST_CASE ("Tame does not allocate", "[tame][processor]")
 {
     PluginProcessor plugin;
 
@@ -511,7 +511,7 @@ TEST_CASE ("Level comp does not allocate", "[levelcomp][processor]")
         setParam (plugin, id + "On", 1.0f);
         setParam (plugin, id + "PosMs", 0.5f * (float) n);
         setParam (plugin, id + "Lfo1Depth", 20.0f);
-        setParam (plugin, id + "LevelComp", 1.0f);
+        setParam (plugin, id + "Tame", 1.0f);
     }
 
     setParam (plugin, "lfo1RateHz", 20.0f);

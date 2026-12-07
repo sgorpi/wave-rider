@@ -31,7 +31,7 @@ void EvalSlot::prepare (double sampleRate)
     polarity.reset (sampleRate, switchFadeSeconds);
     ceiling.reset (sampleRate, ceilingSmoothingSeconds);
     logAmount.reset (sampleRate, switchFadeSeconds);
-    levelCompAmount.reset (sampleRate, switchFadeSeconds);
+    tameAmount.reset (sampleRate, switchFadeSeconds);
 }
 
 void EvalSlot::setTargets (const Targets& t) noexcept
@@ -56,7 +56,7 @@ void EvalSlot::setTargets (const Targets& t) noexcept
     polarity.setTargetValue (t.invert ? -1.0f : 1.0f);
     ceiling.setTargetValue (ceilingGain (t.ceilingDb));
     logAmount.setTargetValue (t.logCeiling ? 1.0 : 0.0);
-    levelCompAmount.setTargetValue (t.levelComp ? 1.0 : 0.0);
+    tameAmount.setTargetValue (t.tame ? 1.0 : 0.0);
 }
 
 void EvalSlot::snapToTargets() noexcept
@@ -83,7 +83,7 @@ void EvalSlot::snapToTargets() noexcept
     polarity.setCurrentAndTargetValue (polarity.getTargetValue());
     ceiling.setCurrentAndTargetValue (ceiling.getTargetValue());
     logAmount.setCurrentAndTargetValue (logAmount.getTargetValue());
-    levelCompAmount.setCurrentAndTargetValue (levelCompAmount.getTargetValue());
+    tameAmount.setCurrentAndTargetValue (tameAmount.getTargetValue());
 }
 
 EvalSlot::Frame EvalSlot::advance (const ModSources::Values& mod) noexcept
@@ -114,7 +114,7 @@ EvalSlot::Frame EvalSlot::advance (const ModSources::Values& mod) noexcept
     Frame frame;
     frame.positionSamples = positionFor (modulation);
 
-    // Level comp follows the base, so the modulation still swings the level.
+    // Tame follows the base, so the modulation still swings the level.
     frame.basePositionSamples = positionFor (0.0);
 
     // Link glides between the slot's own offset and its position.
@@ -136,6 +136,6 @@ EvalSlot::Frame EvalSlot::advance (const ModSources::Values& mod) noexcept
     frame.levelMod = levelModulation (levelLfoDepth.getNextValue(), levelEnvDepth.getNextValue(), mod.lfo[1], mod.env[1]);
     frame.ceiling = ceiling.getNextValue();
     frame.logAmount = logAmount.getNextValue();
-    frame.levelCompAmount = levelCompAmount.getNextValue();
+    frame.tameAmount = tameAmount.getNextValue();
     return frame;
 }

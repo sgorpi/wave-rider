@@ -21,7 +21,7 @@ namespace
         "lfo2RateHz", "lfo2Sync", "lfo2Division", "lfo2Shape", "lfo2Phase", "lfo2Restart",
         "envAttackMs", "envDecayMs", "envSustain", "envReleaseMs", "envCurve",
         "env2AttackMs", "env2DecayMs", "env2Sustain", "env2ReleaseMs", "env2Curve",
-        "peakCompDb", "evalDriveDb", "evalGritType", "evalGrit", "wetMode", "mix",
+        "peakCutDb", "evalDriveDb", "evalGritType", "evalGrit", "wetMode", "mix",
         "totalDriveDb", "totalGritType", "totalGrit", "hardClipOn", "hardClipDb",
         "outputGainDb", "bypass"
     };
@@ -30,7 +30,7 @@ namespace
         "On", "Mode", "PosMs", "PosCycles", "InjectLink", "InjectMs",
         "GainDb", "Invert", "LevelLfo2Depth", "LevelEnv2Depth", "CeilingDb", "CeilingShape",
         "Lfo1Depth", "Lfo2Depth", "EnvDepth", "Env2Depth",
-        "InjectLfo1Depth", "InjectLfo2Depth", "InjectEnvDepth", "InjectEnv2Depth", "LevelComp"
+        "InjectLfo1Depth", "InjectLfo2Depth", "InjectEnvDepth", "InjectEnv2Depth", "Tame"
     };
 
     juce::StringArray allIds()
@@ -117,7 +117,7 @@ TEST_CASE ("ID helpers match the documented IDs", "[parameters]")
     CHECK (params::slotId (1, params::slot::injectEnvDepth) == "slot1InjectEnvDepth");
     CHECK (params::slotId (2, params::slot::ceilingDb) == "slot2CeilingDb");
     CHECK (params::slotId (4, params::slot::ceilingShape) == "slot4CeilingShape");
-    CHECK (params::slotId (3, params::slot::levelComp) == "slot3LevelComp");
+    CHECK (params::slotId (3, params::slot::tame) == "slot3Tame");
     CHECK (params::slotId (1, params::slot::env2Depth) == "slot1Env2Depth");
     CHECK (params::slotId (2, params::slot::injectEnv2Depth) == "slot2InjectEnv2Depth");
     CHECK (params::slotId (3, params::slot::levelLfo2Depth) == "slot3LevelLfo2Depth");
@@ -150,7 +150,7 @@ TEST_CASE ("Global parameters have the documented type, range and default", "[pa
     checkFloat (plugin, "env2Sustain", 0.0f, 100.0f, 0.0f, "%");
     checkFloat (plugin, "env2ReleaseMs", 1.0f, 10000.0f, 300.0f, "ms");
     checkFloat (plugin, "env2Curve", -100.0f, 100.0f, 0.0f, "%");
-    checkFloat (plugin, "peakCompDb", -12.0f, 0.0f, 0.0f, "dB");
+    checkFloat (plugin, "peakCutDb", -12.0f, 0.0f, 0.0f, "dB");
     checkFloat (plugin, "evalDriveDb", 0.0f, 36.0f, 0.0f, "dB");
     checkFloat (plugin, "evalGrit", 0.0f, 100.0f, 0.0f, "%");
     checkFloat (plugin, "mix", 0.0f, 100.0f, 100.0f, "%");
@@ -228,7 +228,7 @@ TEST_CASE ("Slot parameters have the documented type, range and default", "[para
         checkFloat (plugin, slotParam ("InjectEnv2Depth"), -100.0f, 100.0f, 0.0f, "%");
         checkFloat (plugin, slotParam ("LevelLfo2Depth"), -100.0f, 100.0f, 0.0f, "%");
         checkFloat (plugin, slotParam ("LevelEnv2Depth"), -100.0f, 100.0f, 0.0f, "%");
-        checkBool (plugin, slotParam ("LevelComp"), false);
+        checkBool (plugin, slotParam ("Tame"), false);
     }
 }
 

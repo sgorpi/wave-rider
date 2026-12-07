@@ -25,8 +25,8 @@ Each reading ("evaluation slot") can be placed back into the output at a differe
 
 - **Pre-filter**: low-pass in front of the fit, to tame what the polynomial tries to follow.
 - **Degree / Window**: how flexible the polynomial is and how much history it sees.
-- **Peak comp**: cuts the resonance peak that every slot reading at or beyond the newest sample has at the same frequency, which gives the wet sound a band-pass colour.
-- **4 evaluation slots**: where to read the polynomial, where to place the result, how loud, which polarity, and how much the LFOs and envelopes move the read and inject positions. LFO 2 and envelope 2 can also turn a slot's level down: tremolo, a morph between two slots, or a slot that opens or ducks with each note. Level comp keeps a slot that reads far beyond the newest sample at about the level of the input.
+- **Peak cut**: cuts the resonance peak that every slot reading at or beyond the newest sample has at the same frequency, which gives the wet sound a band-pass colour.
+- **4 evaluation slots**: where to read the polynomial, where to place the result, how loud, which polarity, and how much the LFOs and envelopes move the read and inject positions. LFO 2 and envelope 2 can also turn a slot's level down: tremolo, a morph between two slots, or a slot that opens or ducks with each note. Tame keeps a slot that reads far beyond the newest sample at about the level of the input.
 - **2 LFOs, 2 envelopes, glide**: shared movement sources; the LFOs follow the song position while the host plays (with a phase offset each), so a passage always moves the same way; the envelopes (each with a curve) and note tracking follow MIDI (monophonic, last note).
 - **Shapers, hard clip, mix, residual, gains**: tone and level.
 - **Lookback**: opt-in latency (0 / 5 / 20 ms) that allows placing results in the past.

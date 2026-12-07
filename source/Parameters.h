@@ -52,7 +52,7 @@ namespace params
         inline constexpr auto env2Curve = "env2Curve";
 
         // Tone and output
-        inline constexpr auto peakCompDb = "peakCompDb";
+        inline constexpr auto peakCutDb = "peakCutDb";
         inline constexpr auto evalDriveDb = "evalDriveDb";
         inline constexpr auto evalGritType = "evalGritType";
         inline constexpr auto evalGrit = "evalGrit";
@@ -90,7 +90,7 @@ namespace params
         inline constexpr auto injectEnv2Depth = "InjectEnv2Depth";
         inline constexpr auto levelLfo2Depth = "LevelLfo2Depth";
         inline constexpr auto levelEnv2Depth = "LevelEnv2Depth";
-        inline constexpr auto levelComp = "LevelComp";
+        inline constexpr auto tame = "Tame";
     }
 
     /** Builds a slot parameter ID. `slot` is 1-based: slotId (1, slot::posMs) == "slot1PosMs". */

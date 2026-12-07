@@ -1,4 +1,4 @@
-/*  Wave Rider — tests for Peak comp, the bell cut at the fit's peak
+/*  Wave Rider — tests for Peak cut, the bell cut at the fit's peak
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -11,13 +11,13 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
 #include <dsp/FitPair.h>
-#include <dsp/PeakComp.h>
+#include <dsp/PeakCut.h>
 #include <dsp/PolyFit.h>
 #include <juce_dsp/juce_dsp.h>
 
 using Catch::Approx;
 
-// Peak comp: peakCompDb in docs/parameters.md, "Peak comp" in architecture.md.
+// Peak cut: peakCutDb in docs/parameters.md, "Peak cut" in architecture.md.
 
 namespace
 {
@@ -83,9 +83,9 @@ namespace
         return fit;
     }
 
-    PeakComp peakCompAt (float cutDb, const FitPair& fit, int degree)
+    PeakCut peakCutAt (float cutDb, const FitPair& fit, int degree)
     {
-        PeakComp peak;
+        PeakCut peak;
         peak.setTarget (cutDb);
         peak.prepare (sampleRate);
         peak.advance (fit, degree, degree, 1.0);
@@ -110,7 +110,7 @@ namespace
     {
         const auto taps = slotTaps (degree, window, position);
         const auto fit = fitOf (window);
-        auto peak = peakCompAt (cutDb, fit, degree);
+        auto peak = peakCutAt (cutDb, fit, degree);
 
         std::vector<float> plain (fftSize, 0.0f), cut (fftSize, 0.0f);
 
@@ -133,7 +133,7 @@ namespace
     }
 }
 
-TEST_CASE ("The table's peak frequencies are the fit's", "[peakcomp]")
+TEST_CASE ("The table's peak frequencies are the fit's", "[peakcut]")
 {
     const auto degree = GENERATE (range (1, PolyFit::maxDegree + 1));
     CAPTURE (degree);
@@ -141,22 +141,22 @@ TEST_CASE ("The table's peak frequencies are the fit's", "[peakcomp]")
     // c (d) / W, the peak of a slot one window beyond the newest sample.
     const auto taps = slotTaps (degree, window, window);
     const double measured = peakFrequency (taps, 0.2 / window, 5.0 / window) * window;
-    CHECK (PeakComp::shapes[(size_t) degree].cyclesPerWindow == Approx (measured).epsilon (0.005));
-    CHECK (PeakComp::shapes[(size_t) degree].depth == 1.0);
+    CHECK (PeakCut::shapes[(size_t) degree].cyclesPerWindow == Approx (measured).epsilon (0.005));
+    CHECK (PeakCut::shapes[(size_t) degree].depth == 1.0);
 }
 
-TEST_CASE ("A moving average has no peak, so degree 0 is not cut", "[peakcomp]")
+TEST_CASE ("A moving average has no peak, so degree 0 is not cut", "[peakcut]")
 {
     const auto taps = slotTaps (0, window, window);
     CHECK (peakFrequency (taps, 0.0, 0.5) == 0.0);
-    CHECK (PeakComp::shapes[0].depth == 0.0);
+    CHECK (PeakCut::shapes[0].depth == 0.0);
 
     const auto fit = fitOf (window);
-    auto peak = peakCompAt (-12.0f, fit, 0);
+    auto peak = peakCutAt (-12.0f, fit, 0);
     CHECK (peak.getCutDb() == 0.0);
 }
 
-TEST_CASE ("The cut lowers the peak of a slot by its own size", "[peakcomp]")
+TEST_CASE ("The cut lowers the peak of a slot by its own size", "[peakcut]")
 {
     const auto degree = GENERATE (range (1, PolyFit::maxDegree + 1));
     const auto windows = GENERATE (1.0, 3.0);
@@ -166,10 +166,10 @@ TEST_CASE ("The cut lowers the peak of a slot by its own size", "[peakcomp]")
     CHECK (peakDropDb (degree, windows * window, -12.0f) == Approx (-12.0).margin (0.6));
 }
 
-TEST_CASE ("At 0 dB Peak comp is the input, bit for bit", "[peakcomp]")
+TEST_CASE ("At 0 dB Peak cut is the input, bit for bit", "[peakcut]")
 {
     const auto fit = fitOf (window);
-    auto peak = peakCompAt (0.0f, fit, 3);
+    auto peak = peakCutAt (0.0f, fit, 3);
     juce::Random random (99);
 
     const auto runMatches = [&] (int numSamples) {
@@ -197,14 +197,14 @@ TEST_CASE ("At 0 dB Peak comp is the input, bit for bit", "[peakcomp]")
     peak.setTarget (-12.0f);
     CHECK (runMatches (2000) > 0);
     peak.setTarget (0.0f);
-    runMatches ((int) (PeakComp::smoothingSeconds * sampleRate));
+    runMatches ((int) (PeakCut::smoothingSeconds * sampleRate));
     CHECK (runMatches (2000) == 0);
 }
 
-TEST_CASE ("The bell glides with a window change", "[peakcomp]")
+TEST_CASE ("The bell glides with a window change", "[peakcut]")
 {
     auto fit = fitOf (window);
-    auto peak = peakCompAt (-12.0f, fit, 3);
+    auto peak = peakCutAt (-12.0f, fit, 3);
     CHECK (peak.getFrequency() == Approx (1.442 / window));
 
     fit.setWindow (96);
@@ -226,10 +226,10 @@ TEST_CASE ("The bell glides with a window change", "[peakcomp]")
     CHECK (largestStep > 0.0);
 }
 
-TEST_CASE ("The bell glides with a degree change", "[peakcomp]")
+TEST_CASE ("The bell glides with a degree change", "[peakcut]")
 {
     const auto fit = fitOf (window);
-    auto peak = peakCompAt (-12.0f, fit, 2);
+    auto peak = peakCutAt (-12.0f, fit, 2);
     const int fade = 480;
     double previous = peak.getFrequency();
     double largestStep = 0.0, largestCutStep = 0.0, previousCut = peak.getCutDb();
@@ -262,15 +262,15 @@ TEST_CASE ("The bell glides with a degree change", "[peakcomp]")
     }
 }
 
-TEST_CASE ("Peak comp stays bounded at the shortest windows", "[peakcomp]")
+TEST_CASE ("Peak cut stays bounded at the shortest windows", "[peakcut]")
 {
     const auto degree = GENERATE (range (1, PolyFit::maxDegree + 1));
     CAPTURE (degree);
 
     // The shortest window the processor allows for the degree.
     const auto fit = fitOf (degree + 2);
-    auto peak = peakCompAt (-12.0f, fit, degree);
-    CHECK (peak.getFrequency() <= PeakComp::maxFrequency);
+    auto peak = peakCutAt (-12.0f, fit, degree);
+    CHECK (peak.getFrequency() <= PeakCut::maxFrequency);
 
     juce::Random random (5);
     float largest = 0.0f;
@@ -287,14 +287,14 @@ TEST_CASE ("Peak comp stays bounded at the shortest windows", "[peakcomp]")
     CHECK (largest < 2.0f);
 }
 
-TEST_CASE ("In the plugin, Peak comp turns down a slot beyond the window", "[peakcomp][processor]")
+TEST_CASE ("In the plugin, Peak cut turns down a slot beyond the window", "[peakcut][processor]")
 {
     constexpr int blockSize = 256;
 
     const auto rms = [] (float cutDb) {
         PluginProcessor plugin;
         setParam (plugin, "slot1PosMs", 2.0f); // one window
-        setParam (plugin, "peakCompDb", cutDb);
+        setParam (plugin, "peakCutDb", cutDb);
         plugin.prepareToPlay (sampleRate, blockSize);
 
         juce::AudioBuffer<float> buffer (2, blockSize);
@@ -325,11 +325,11 @@ TEST_CASE ("In the plugin, Peak comp turns down a slot beyond the window", "[pea
     CHECK (drop > -12.5);
 }
 
-TEST_CASE ("Peak comp does not allocate", "[peakcomp][processor]")
+TEST_CASE ("Peak cut does not allocate", "[peakcut][processor]")
 {
     PluginProcessor plugin;
     setParam (plugin, "slot1PosMs", 2.0f);
-    setParam (plugin, "peakCompDb", -9.0f);
+    setParam (plugin, "peakCutDb", -9.0f);
     plugin.prepareToPlay (sampleRate, 512);
 
     juce::AudioBuffer<float> buffer (2, 512);
@@ -345,7 +345,7 @@ TEST_CASE ("Peak comp does not allocate", "[peakcomp][processor]")
             setParam (plugin, "polyWindowMs", 0.5f);
 
         if (b == 20)
-            setParam (plugin, "peakCompDb", 0.0f);
+            setParam (plugin, "peakCutDb", 0.0f);
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 512; ++i)

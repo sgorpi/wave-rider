@@ -94,7 +94,7 @@ Short notes from building the plugin. Each points to where the design is describ
 - The inject offset is a read-side delay with a 16-tap windowed sinc. A linear scatter-write aliased at about −20 dB at 10 kHz as soon as the offset moved. architecture.md, "Definitions".
 - The LFO slew lands exactly on its target once the step is within the limit. Without that, two instances reaching the same phase by different paths differ in the last bit, and "the same passage gives the same output" can't be tested exactly. architecture.md, "LFO phase and the transport".
 - A slot beyond the window turns any corner in the pre-filter's movement into a click: coefficient steps, the start and stop of a linear ramp, the corners of the 18–20 kHz blend. Measure with `[.prefiltersweep]`. architecture.md, "Pre-filter".
-- The fit's peak is steeper than a second-order resonance, so Peak comp's bell is wider than the peak, fitted so that −12 dB really lowers the peak by 12 dB. architecture.md, "Peak comp".
+- The fit's peak is steeper than a second-order resonance, so Peak cut's bell is wider than the peak, fitted so that −12 dB really lowers the peak by 12 dB. architecture.md, "Peak cut".
 - A shaper uses `tanh (s v) / s` rather than `tanh (g v)`, so 0 dB drive is exactly transparent. architecture.md, "Shapers".
 - The slot ceiling uses `T = 16 · 10^((dB − 24) / 20)`, not a plain dB conversion, so the default is bit-identical to the ±16 safety clamp. parameters.md, "Ceiling".
 - Values are not bit-exact through a preset or a session: JUCE's range mapping works in floats. Compare within 1e-6 normalised, and bools through `getRawParameterValue`. architecture.md, "Value precision".

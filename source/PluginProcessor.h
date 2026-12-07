@@ -11,7 +11,7 @@
 #include "dsp/EvalSlot.h"
 #include "dsp/FitPair.h"
 #include "dsp/ModSources.h"
-#include "dsp/PeakComp.h"
+#include "dsp/PeakCut.h"
 #include "dsp/InjectDelay.h"
 #include "dsp/LogGlide.h"
 #include "dsp/SampleDelay.h"
@@ -284,7 +284,7 @@ private:
         std::atomic<float>* levelEnv2Depth = nullptr;
         std::atomic<float>* ceilingDb = nullptr;
         std::atomic<float>* ceilingShape = nullptr;
-        std::atomic<float>* levelComp = nullptr;
+        std::atomic<float>* tame = nullptr;
     };
 
     std::atomic<float>* inputGainDb = nullptr;
@@ -317,7 +317,7 @@ private:
     std::array<EnvelopeParams, ModSources::numEnvelopes> envelopeParams;
 
     std::array<SlotParams, params::numSlots> slotParams;
-    std::atomic<float>* peakCompDb = nullptr;
+    std::atomic<float>* peakCutDb = nullptr;
     std::atomic<float>* evalDriveDb = nullptr;
     std::atomic<float>* evalGritType = nullptr;
     std::atomic<float>* evalGrit = nullptr;
@@ -352,8 +352,8 @@ private:
     std::array<EvalSlot::Frame, params::numSlots> frames; // the slots' controls for the current sample
     ModSources modSources;
 
-    PeakComp peakComp; // on the sum of the slots
-    Shaper evalShaper; // on the sum of the slots, after Peak comp
+    PeakCut peakCut; // on the sum of the slots
+    Shaper evalShaper; // on the sum of the slots, after Peak cut
     Shaper totalShaper; // after the mix
 
     // Each slot's scaled values per channel, read back at Lookback + inject.
