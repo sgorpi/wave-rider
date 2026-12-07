@@ -22,12 +22,13 @@ namespace ui::editorState
     inline const juce::Identifier scopeRateHz { "scopeRateHz" }; // one of scopeRatesHz
     inline const juce::Identifier scopeMode { "scopeMode" }; // one of scopeModeNames
 
+    // How often the Live wave redraws, per second.
     inline const juce::StringArray scopeRateNames { "Very slow", "Slow", "Medium", "Fast" };
-    inline constexpr std::array<int, 4> scopeRatesHz { 1, 5, 15, 30 };
-    inline constexpr int defaultScopeRateHz = 5;
+    inline constexpr std::array<double, 4> scopeRatesHz { 0.5, 1.0, 5.0, 30.0 };
+    inline constexpr double defaultScopeRateHz = 1.0;
 
     // In the order of ui::ScopeMode; the names are what is saved.
-    inline const juce::StringArray scopeModeNames { "Live", "Response", "Step" };
+    inline const juce::StringArray scopeModeNames { "Live", "Step" };
 
     /** The `Editor` child of the plugin state, created if missing. */
     inline juce::ValueTree get (juce::ValueTree& pluginState)
@@ -38,14 +39,14 @@ namespace ui::editorState
     /** Index into scopeRatesHz of the stored rate; the default if none or unknown. */
     inline int getScopeRateIndex (juce::ValueTree& pluginState)
     {
-        const int hz = get (pluginState).getProperty (scopeRateHz, defaultScopeRateHz);
+        const double hz = get (pluginState).getProperty (scopeRateHz, defaultScopeRateHz);
 
         for (size_t i = 0; i < scopeRatesHz.size(); ++i)
-            if (scopeRatesHz[i] == hz)
+            if (juce::approximatelyEqual (scopeRatesHz[i], hz))
                 return (int) i;
 
         for (size_t i = 0; i < scopeRatesHz.size(); ++i)
-            if (scopeRatesHz[i] == defaultScopeRateHz)
+            if (juce::approximatelyEqual (scopeRatesHz[i], defaultScopeRateHz))
                 return (int) i;
 
         return 0;

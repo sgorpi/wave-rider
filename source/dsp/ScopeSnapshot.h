@@ -10,8 +10,8 @@
 #include <array>
 #include <atomic>
 
-/*  What the scope needs from one moment: the fit, the four slots and the
-    filters on the wet path. The audio thread takes these at a sample and
+/*  What the scope needs from one moment: the fit and the four slots. The
+    audio thread takes these at a sample and
     holds them until the input after that sample has come in.
 */
 struct ScopeMoment
@@ -23,10 +23,6 @@ struct ScopeMoment
         bool on = false; // audible: switched on and above the silent level
         double positionSamples = 0.0; // read position, relative to the fit's newest sample
         double injectSamples = 0.0; // where the value lands, already limited to -lookback .. max
-
-        /** The slot's gain on the fit's value: Level, polarity, the on fade,
-            the level modulation and Tame. The Ceiling is left out. */
-        double gain = 0.0;
 
         /** How far the modulation can move the read and inject positions,
             from the settings, not the sources' current values (see
@@ -41,19 +37,9 @@ struct ScopeMoment
     int degree = 0;
     int lookbackSamples = 0;
     std::array<Slot, numSlots> slots {};
-
-    // The pre-filter: its cutoff in Hz and how much of its output the fit
-    // gets (0 = out of the path).
-    double preFilterHz = 20000.0;
-    double preFilterAmount = 0.0;
-
-    // Peak cut's bell: frequency in cycles per sample, Q, and the cut in dB.
-    double peakCutFrequency = 0.01;
-    double peakCutQ = 1.0;
-    double peakCutDb = 0.0;
 };
 
-/*  What the scope draws: one moment (the fit, the slots, the filters) and
+/*  What the scope draws: one moment (the fit and the slots) and
     one channel's input around it.
 
     The input runs on past that moment by futureSamples, so the scope can

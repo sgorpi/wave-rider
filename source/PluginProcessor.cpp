@@ -621,7 +621,6 @@ void PluginProcessor::advanceScope() noexcept
                 slot.on = ! juce::exactlyEqual (frame.gain, 0.0f);
                 slot.positionSamples = frame.positionSamples;
                 slot.injectSamples = juce::jlimit (lowest, maxInjectSamples, frame.injectSamples);
-                slot.gain = (double) frame.gain * (double) frame.levelMod * frame.tame;
 
                 const auto reach = slots[n].getReach (period);
                 slot.reachLow = reach.position.low;
@@ -629,12 +628,6 @@ void PluginProcessor::advanceScope() noexcept
                 slot.injectReachLow = juce::jlimit (lowest, maxInjectSamples, reach.inject.low);
                 slot.injectReachHigh = juce::jlimit (lowest, maxInjectSamples, reach.inject.high);
             }
-
-            moment.preFilterHz = juce::jmin (filterCutoffInUse, maxFilterHz);
-            moment.preFilterAmount = preFilterAmount (filterCutoffInUse);
-            moment.peakCutFrequency = peakCut.getFrequency();
-            moment.peakCutQ = peakCut.getQ();
-            moment.peakCutDb = peakCut.getCutDb();
         }
     }
 

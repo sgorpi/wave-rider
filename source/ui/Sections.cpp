@@ -85,7 +85,6 @@ namespace ui
     {
         modeBox.addItemList (editorState::scopeModeNames, 1);
         modeBox.setTooltip ("What the scope shows. Live: the input around the fit, and where each slot reads and lands. "
-                            "Response: the level of the slots over frequency, from the settings. "
                             "Step: how the fit follows a still step.");
         modeBox.onChange = [this] {
             const auto index = modeBox.getSelectedItemIndex();
@@ -150,7 +149,7 @@ namespace ui
         };
 
         rateBox.addItemList (editorState::scopeRateNames, 1);
-        rateBox.setTooltip ("How often the Live input redraws: once, 5, 15 or 30 times per second. The slot markers always move 30 times per second.");
+        rateBox.setTooltip ("How often the Live input redraws: every 2 seconds, or 1, 5 or 30 times per second. The slot markers always move 30 times per second.");
         rateBox.onChange = [this] {
             const auto index = rateBox.getSelectedItemIndex();
 

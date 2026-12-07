@@ -1,5 +1,5 @@
-/*  Wave Rider — the scope: input and fit around the newest sample, the wet
-    response, and the fit of a step
+/*  Wave Rider — the scope: input and fit around the newest sample, and the
+    fit of a step
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -39,11 +39,6 @@ namespace ui
 
             const auto decimals = std::abs (ms - std::round (ms)) > 1.0e-6 ? (std::abs (ms * 10.0 - std::round (ms * 10.0)) > 1.0e-6 ? 2 : 1) : 0;
             return (ms > 0.0 ? "+" : "") + juce::String (ms, decimals) + " ms";
-        }
-
-        juce::String formatHz (double hz)
-        {
-            return hz >= 1000.0 ? juce::String (hz / 1000.0, 0) + "k" : juce::String (hz, 0);
         }
 
         void drawDiamond (juce::Graphics& g, juce::Point<float> centre, float size)
@@ -139,8 +134,7 @@ namespace ui
     //==============================================================================
     ScopeFeed::ScopeFeed (PluginProcessor& p)
         : processor (p),
-          wave (std::make_unique<ScopeSnapshot>()),
-          response (std::make_unique<WetResponse>())
+          wave (std::make_unique<ScopeSnapshot>())
     {
         processor.addScopeViewer();
         rateHz = editorState::defaultScopeRateHz;
@@ -162,9 +156,9 @@ namespace ui
             view->repaint();
     }
 
-    void ScopeFeed::setRateHz (int hz)
+    void ScopeFeed::setRateHz (double hz)
     {
-        rateHz = juce::jmax (1, hz);
+        rateHz = juce::jmax (0.1, hz);
     }
 
     void ScopeFeed::setMode (ScopeMode newMode)
@@ -173,16 +167,10 @@ namespace ui
             return;
 
         mode = newMode;
-        responseTop.reset();
 
         // Fill in the new mode at once, also while frozen.
-        if (latest != nullptr)
-        {
-            if (mode == ScopeMode::response)
-                updateResponse (0.0);
-            else if (mode == ScopeMode::step)
-                updateStep();
-        }
+        if (latest != nullptr && mode == ScopeMode::step)
+            updateStep();
 
         for (auto* view : views)
             view->repaint();
@@ -230,9 +218,7 @@ namespace ui
             updateWavePeak (std::exchange (sinceWave, 0.0));
         }
 
-        if (mode == ScopeMode::response)
-            updateResponse (elapsed);
-        else if (mode == ScopeMode::step)
+        if (mode == ScopeMode::step)
             updateStep();
 
         return true;
@@ -271,12 +257,6 @@ namespace ui
         return 10.0 * decade;
     }
 
-    double ScopeFeed::roundUpDb (double db) noexcept
-    {
-        const auto step = db <= 48.0 ? 6.0 : (db <= 96.0 ? 12.0 : 24.0);
-        return step * std::ceil (db / step - 1.0e-9);
-    }
-
     void ScopeFeed::updateTimeAxis (double elapsedSeconds)
     {
         const auto& s = *latest;
@@ -305,39 +285,23 @@ namespace ui
             wavePeak += (1.0 - std::exp (-elapsedSeconds / peakShrinkSeconds)) * (target - wavePeak);
     }
 
-    void ScopeFeed::updateResponse (double elapsedSeconds)
-    {
-        const auto& s = *latest;
-
-        // Only a new window or rate does work here: a few ms at most.
-        response->prepare (s.sampleRate, s.windowSamples);
-        response->compute (s);
-
-        if (response->hasCurves())
-        {
-            // A little headroom, so a curve right at a step gets the next one.
-            const auto target = roundUpDb (response->getHighestDb() + 0.5);
-            responseTop.update (target, target < responseTop.get(), elapsedSeconds);
-        }
-    }
-
     void ScopeFeed::updateStep()
     {
         const auto& s = *latest;
         const auto w = juce::jmax (1, s.windowSamples);
 
-        // A still unit step at the window's centre: 0 before, 1 after, and
-        // one half on the centre sample of an odd window.
+        // A still unit step at stepAt of the window: 0 before, 1 after, and
+        // one half on a sample that falls exactly on the jump.
         if (w != stepWindow)
         {
             if (stepFit.getMaxWindowSamples() < w)
                 stepFit.prepare (w);
 
             stepFit.configure (w);
-            const auto centre = (w - 1) / 2.0;
+            const auto edge = (w - 1) * stepAt;
 
             for (int j = 0; j < w; ++j)
-                stepFit.update (j > centre ? 1.0 : (juce::exactlyEqual ((double) j, centre) ? 0.5 : 0.0));
+                stepFit.update (j > edge ? 1.0 : (juce::exactlyEqual ((double) j, edge) ? 0.5 : 0.0));
 
             stepWindow = w;
         }
@@ -415,9 +379,6 @@ namespace ui
         {
             case ScopeMode::live:
                 paintLive (g, plot);
-                break;
-            case ScopeMode::response:
-                paintResponse (g, plot);
                 break;
             case ScopeMode::step:
                 paintStep (g, plot);
@@ -674,9 +635,9 @@ namespace ui
         g.saveState();
         g.reduceClipRegion (plot.toNearestInt());
 
-        // The step itself, at the window's centre, held on both sides.
+        // The step itself, held on both sides.
         const auto window = (double) feed.getStepWindowSamples();
-        const auto edge = xOf (-(window - 1.0) / 2.0);
+        const auto edge = xOf (feed.getStepEdgeSamples());
         juce::Path step;
         step.startNewSubPath (plot.getX(), yOf (0.0));
         step.lineTo (edge, yOf (0.0));
@@ -694,129 +655,6 @@ namespace ui
         strokeCurve (g, plot, xOf, tOf, yOf, valueAt, 0.0, span.getEnd(), 1.4f, colours::scopeFit.withAlpha (0.55f));
 
         paintMarkers (g, plot, yOf, valueAt);
-
-        g.restoreState();
-    }
-
-    void ScopeView::paintResponse (juce::Graphics& g, juce::Rectangle<float> plot)
-    {
-        const auto& response = feed.getResponse();
-        const auto& s = *feed.getSnapshot();
-
-        if (!response.hasCurves())
-        {
-            g.setColour (colours::dimText);
-            g.setFont (juce::FontOptions (13.0f));
-            g.drawText ("No slot is on", plot, juce::Justification::centred);
-            return;
-        }
-
-        const auto top = feed.getResponseTopDb();
-        const auto bottom = top - ScopeFeed::responseRangeDb;
-        const auto logLow = std::log (WetResponse::lowestHz);
-        const auto logRange = std::log (WetResponse::highestHz) - logLow;
-        const auto xOf = [plot, logLow, logRange] (double hz) { return plot.getX() + (float) ((std::log (hz) - logLow) / logRange) * plot.getWidth(); };
-        const auto yOf = [plot, top, bottom] (double db) {
-            const auto limited = juce::jlimit (bottom - 6.0, top + 6.0, db);
-            return plot.getY() + (float) ((top - limited) / (top - bottom)) * plot.getHeight();
-        };
-
-        // Grid: frequencies along the bottom, dB on the left.
-        g.setFont (juce::FontOptions (10.0f));
-
-        for (const auto hz : { 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0 })
-        {
-            const auto x = xOf (hz);
-            g.setColour (colours::scopeGrid);
-            g.drawVerticalLine (juce::roundToInt (x), plot.getY(), plot.getBottom());
-
-            const auto text = formatHz (hz);
-            const auto textWidth = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 2.0f;
-            const auto label = juce::Rectangle<float> (x - textWidth / 2.0f, plot.getBottom() + 1.0f, textWidth, 13.0f);
-
-            if (label.getX() >= 0.0f && label.getRight() <= (float) getWidth())
-            {
-                g.setColour (colours::dimText);
-                g.drawText (text, label, juce::Justification::centred, false);
-            }
-        }
-
-        // Every line gets a label when there is room; a small view labels the top only.
-        const auto labelAll = plot.getHeight() >= 100.0f;
-
-        for (auto db = top; db >= bottom - 1.0e-9; db -= 12.0)
-        {
-            const auto y = yOf (db);
-            g.setColour (juce::exactlyEqual (db, 0.0) ? colours::text.withAlpha (0.35f) : colours::scopeGrid);
-            g.drawHorizontalLine (juce::roundToInt (y), plot.getX(), plot.getRight());
-
-            // Above its line, except the top one, which has no room above.
-            if (labelAll || juce::exactlyEqual (db, top))
-            {
-                g.setColour (colours::dimText);
-                g.drawText ((db > 0.0 ? "+" : "") + juce::String (juce::roundToInt (db)) + " dB",
-                    juce::Rectangle<float> (plot.getX() + 3.0f, juce::exactlyEqual (db, top) ? y + 1.0f : y - 13.0f, 60.0f, 12.0f),
-                    juce::Justification::centredLeft,
-                    false);
-            }
-        }
-
-        g.saveState();
-        g.reduceClipRegion (plot.toNearestInt());
-
-        // The fit's peak, where Peak Cut works.
-        if (s.degree > 0)
-        {
-            const auto peakHz = s.peakCutFrequency * s.sampleRate;
-            const auto x = xOf (peakHz);
-            juce::Path line, dashed;
-            line.startNewSubPath (x, plot.getY());
-            line.lineTo (x, plot.getBottom());
-            const float dashes[] { 3.0f, 3.0f };
-            juce::PathStrokeType (1.0f).createDashedStroke (dashed, line, dashes, 2);
-            g.setColour (colours::foam.withAlpha (0.35f));
-            g.fillPath (dashed);
-
-            if (regionNamesShown)
-            {
-                g.setColour (colours::dimText.withAlpha (0.8f));
-                g.drawText ("peak", juce::Rectangle<float> (x + 3.0f, plot.getY() + 2.0f, 40.0f, 12.0f), juce::Justification::centredLeft, false);
-            }
-        }
-
-        const auto curve = [&] (auto dbAt) {
-            juce::Path path;
-
-            for (int p = 0; p < WetResponse::numPoints; ++p)
-            {
-                const auto hz = response.getFrequencyHz (p);
-
-                if (hz > WetResponse::highestHz * 1.0001)
-                    break;
-
-                const auto point = juce::Point<float> (xOf (hz), yOf (dbAt (p)));
-
-                if (p == 0)
-                    path.startNewSubPath (point);
-                else
-                    path.lineTo (point);
-            }
-
-            return path;
-        };
-
-        for (int n = 0; n < WetResponse::numSlots; ++n)
-        {
-            if (!response.isSlotShown (n))
-                continue;
-
-            g.setColour (colours::slot (n).withAlpha (0.55f));
-            g.strokePath (curve ([&response, n] (int p) { return response.getSlotDb (n, p); }), juce::PathStrokeType (1.2f));
-        }
-
-        g.setColour (colours::scopeFit);
-        g.strokePath (curve ([&response] (int p) { return response.getSumDb (p); }),
-            juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
         g.restoreState();
     }

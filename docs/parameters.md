@@ -174,7 +174,7 @@ Notes:
 ## Not parameters
 
 - **Safety ceiling**: a fixed, non-defeatable clip at ±2.0 (+6 dBFS) after the output gain, plus replacement of NaN/inf by silence. No ID, not stored.
-- **Scope freeze / refresh rate** (Very slow 1, Slow 5, Medium 15, Fast 30 redraws per second; default Medium) and the **editor size**: editor-only state, stored as properties of an `Editor` child of the plugin state tree, not automatable.
+- **Scope view** (Live or Step; default Live), **scope freeze / refresh rate** (how often the Live wave redraws: Very slow 0.5, Slow 1, Medium 5, Fast 30 per second; default Slow) and the **editor size**: editor-only state, stored as properties of an `Editor` child of the plugin state tree, not automatable.
 - **Randomiser settings** (amount, ticked groups, ticked slots): stored as a `Randomiser` child of the plugin state tree, not automatable. See "Randomiser groups" below.
 - **Current preset** (name, source, path, modified flag): stored as a `Preset` child of the plugin state tree, not automatable. A preset file holds every parameter above except `bypass`. See presets.md.
 - **Whether the large scope is open**: not stored; the editor opens with it closed.

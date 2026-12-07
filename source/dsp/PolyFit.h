@@ -81,13 +81,6 @@ public:
         double x,
         int degree) noexcept;
 
-    /** The orthonormal basis polynomials of a window of `windowSamples` at
-        x (window coordinates, as in evaluate()): φ_k = p_k / |p_k|. The fit
-        of degree d at x is the filter h (j) = Σ_{k ≤ d} φ_k (x) φ_k (j) over
-        the window samples j. Zero for degrees the window cannot carry.
-        For the editor's response view, not the audio path. */
-    static void orthonormalBasis (int windowSamples, double x, std::span<double, numCoefficients> destination) noexcept;
-
     /** False once a NaN or infinity has entered the fit. The state does not
         recover by itself; call reset() or configure(). */
     bool isFinite() const noexcept;
