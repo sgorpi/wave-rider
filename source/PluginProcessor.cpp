@@ -66,9 +66,9 @@ PluginProcessor::PluginProcessor()
         p.levelEnv2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::levelEnv2Depth));
         p.ceilingDb = apvts.getRawParameterValue (params::slotId (n, params::slot::ceilingDb));
         p.ceilingShape = apvts.getRawParameterValue (params::slotId (n, params::slot::ceilingShape));
-        p.levelComp = apvts.getRawParameterValue (params::slotId (n, params::slot::levelComp));
+        p.tame = apvts.getRawParameterValue (params::slotId (n, params::slot::tame));
     }
-    peakCompDb = apvts.getRawParameterValue (params::id::peakCompDb);
+    peakCutDb = apvts.getRawParameterValue (params::id::peakCutDb);
     evalDriveDb = apvts.getRawParameterValue (params::id::evalDriveDb);
     evalGritType = apvts.getRawParameterValue (params::id::evalGritType);
     evalGrit = apvts.getRawParameterValue (params::id::evalGrit);
@@ -259,7 +259,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     hardClipAmount.reset (sampleRate, fadeSeconds);
     hardClipLevel.reset (sampleRate, gainSmoothingSeconds);
 
-    peakComp.prepare (sampleRate);
+    peakCut.prepare (sampleRate);
     evalShaper.prepare (sampleRate);
     totalShaper.prepare (sampleRate);
 
@@ -337,7 +337,7 @@ void PluginProcessor::updateTargets (const ModSources::Transport& transport) noe
     hardClipAmount.setTargetValue (hardClipOn->load() >= 0.5f ? 1.0f : 0.0f);
     hardClipLevel.setTargetValue (juce::Decibels::decibelsToGain (juce::jmin (0.0f, hardClipDb->load())));
 
-    peakComp.setTarget (peakCompDb->load());
+    peakCut.setTarget (peakCutDb->load());
     evalShaper.setTargets (evalDriveDb->load(), juce::roundToInt (evalGritType->load()), evalGrit->load());
     totalShaper.setTargets (totalDriveDb->load(), juce::roundToInt (totalGritType->load()), totalGrit->load());
 
@@ -391,7 +391,7 @@ void PluginProcessor::updateTargets (const ModSources::Transport& transport) noe
         targets.levelEnv2DepthPercent = p.levelEnv2Depth->load();
         targets.ceilingDb = p.ceilingDb->load();
         targets.logCeiling = p.ceilingShape->load() >= 0.5f;
-        targets.levelComp = p.levelComp->load() >= 0.5f;
+        targets.tame = p.tame->load() >= 0.5f;
         slots[n].setTargets (targets);
     }
 
@@ -440,7 +440,7 @@ void PluginProcessor::snapForPresetLoad() noexcept
     hardClipLevel.setCurrentAndTargetValue (hardClipLevel.getTargetValue());
     recoveryGain.setCurrentAndTargetValue (1.0f);
 
-    peakComp.snapToTarget();
+    peakCut.snapToTarget();
     evalShaper.snapToTargets();
     totalShaper.snapToTargets();
 
@@ -699,7 +699,7 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
             --degreeFadeRemaining;
 
         // The bell follows channel 0's fit; all channels share its window.
-        peakComp.advance (fits[0], degreeFrom, degreeTo, degreeMix);
+        peakCut.advance (fits[0], degreeFrom, degreeTo, degreeMix);
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
@@ -718,11 +718,11 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
 
             if (ch == 0)
             {
-                // Level comp depends on the window, the degree and the
+                // Tame depends on the window, the degree and the
                 // position, which all channels share; the samples do not matter.
                 for (auto& frame : frames)
                     if (! juce::exactlyEqual (frame.gain, 0.0f))
-                        frame.levelComp = EvalSlot::levelCompensation (fit, frame, degreeFrom, degreeTo, degreeMix);
+                        frame.tame = EvalSlot::tameGain (fit, frame, degreeFrom, degreeTo, degreeMix);
 
                 scopeHistory[(size_t) scopeWriteIndex] = fitInput;
 
@@ -770,7 +770,7 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
             const auto dry = dryDelays[(size_t) ch].process (dryNow, lookbackSamples);
             const auto untouched = bypassDelays[(size_t) ch].process (in, lookbackSamples);
 
-            wet = peakComp.process (wet, ch);
+            wet = peakCut.process (wet, ch);
             wet = evalShaper.process (wet, evalShape, ch);
             wet -= residual * dry;
 

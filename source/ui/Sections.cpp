@@ -155,7 +155,7 @@ namespace ui
     //==============================================================================
     ToneSection::ToneSection (Apvts& apvts)
         : Section ("Tone"),
-          peakComp (apvts, id::peakCompDb, "Peak comp"),
+          peakCut (apvts, id::peakCutDb, "Peak cut"),
           evalDrive (apvts, id::evalDriveDb, "Drive"),
           evalGritType (apvts, id::evalGritType, "Grit type"),
           evalGrit (apvts, id::evalGrit, "Grit"),
@@ -166,16 +166,16 @@ namespace ui
           clipLevel (apvts, id::hardClipDb, "Clip level")
     {
         setAccent (*this, colours::slot (1));
-        peakComp.getSlider().setTooltip ("Cuts the peak that the fit puts at the same frequency in every slot. It follows Degree and Window.");
+        peakCut.getSlider().setTooltip ("Cuts the peak that the fit puts at the same frequency in every slot. It follows Degree and Window.");
 
-        for (auto* c : std::initializer_list<juce::Component*> { &peakComp, &evalDrive, &evalGritType, &evalGrit, &totalDrive, &totalGritType, &totalGrit, &hardClip, &clipLevel })
+        for (auto* c : std::initializer_list<juce::Component*> { &peakCut, &evalDrive, &evalGritType, &evalGrit, &totalDrive, &totalGritType, &totalGrit, &hardClip, &clipLevel })
             addAndMakeVisible (c);
     }
 
     void ToneSection::paint (juce::Graphics& g)
     {
         Section::paint (g);
-        drawCaption (g, evalCaption, "PEAK COMP AND EVAL SHAPER  (sum of the slots)", colours::dimText);
+        drawCaption (g, evalCaption, "PEAK CUT AND EVAL SHAPER  (sum of the slots)", colours::dimText);
         drawCaption (g, totalCaption, "TOTAL SHAPER  (after the mix)", colours::dimText);
         drawCaption (g, clipCaption, "HARD CLIP", colours::dimText);
     }
@@ -201,7 +201,7 @@ namespace ui
             grit.setBounds (row.reduced (8, 0));
         };
 
-        layoutShaper (evalCaption, &peakComp, evalDrive, evalGritType, evalGrit);
+        layoutShaper (evalCaption, &peakCut, evalDrive, evalGritType, evalGrit);
         layoutShaper (totalCaption, nullptr, totalDrive, totalGritType, totalGrit);
 
         auto row = area;

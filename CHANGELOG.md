@@ -8,9 +8,9 @@ Changed:
 - Slot positions have half the range: −25 .. +25 ms, and −2 .. +2 cycles in Note mode. 100 % position modulation depth is now 25 ms or 2 cycles. Sessions and presets from 0.1.0 are converted and move the same way, except that a depth above 50 % becomes 100 % and reaches less far, and a position outside the new range is clamped. **Host automation of a slot's Position, Cycles or depths is not converted.**
 
 Added:
-- Level comp, per slot (`slotNLevelComp`): turns a slot down as its Position (or Cycles) is set farther outside the window, where the fit gains tens of dB. Half of that gain is taken off, so some boost and clipping stays. The LFO and envelope modulation still swing the level. Off by default.
+- Tame, per slot (`slotNTame`): turns a slot down as its Position (or Cycles) is set farther outside the window, where the fit gains tens of dB. Half of that gain is taken off, so some boost and clipping stays. The LFO and envelope modulation still swing the level. Off by default.
 
-- Peak comp (`peakCompDb`, 0 .. −12 dB): a bell cut at the resonance peak that the fit puts into every slot reading at or beyond the newest sample. It follows Degree and Window, and the setting is by how much the peak goes down. Off (0 dB) by default.
+- Peak cut (`peakCutDb`, 0 .. −12 dB): a bell cut at the resonance peak that the fit puts into every slot reading at or beyond the newest sample. It follows Degree and Window, and the setting is by how much the peak goes down. Off (0 dB) by default.
 
 - A second envelope (`env2AttackMs`, `env2DecayMs`, `env2Sustain`, `env2ReleaseMs`), set up as a pluck by default. Both envelopes start on every note. Each slot has an Env 2 depth for its position (`slotNEnv2Depth`) and its inject offset (`slotNInjectEnv2Depth`). The first envelope's controls are now named "Env 1".
 - Envelope curves (`envCurve`, `env2Curve`): positive segments start fast and end slow, negative ones start slow. 0 is linear, as before.

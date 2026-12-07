@@ -41,7 +41,7 @@ namespace ui
           ceiling (apvts, sid (slotNumber, params::slot::ceilingDb), "Ceiling"),
           ceilingShape (apvts, sid (slotNumber, params::slot::ceilingShape), "Shape"),
           invert (apvts, sid (slotNumber, params::slot::invert), "Invert"),
-          levelComp (apvts, sid (slotNumber, params::slot::levelComp), "Comp"),
+          tame (apvts, sid (slotNumber, params::slot::tame), "Tame"),
           modeWatcher (apvts, sid (slotNumber, params::slot::mode), [this] (float v) { updateMode (v >= 0.5f); }),
           linkWatcher (apvts, sid (slotNumber, params::slot::injectLink), [this] (float v) { updateLink (v >= 0.5f); }),
           onWatcher (apvts, sid (slotNumber, params::slot::on), [this] (float) { repaint(); })
@@ -53,9 +53,9 @@ namespace ui
         link.setTooltip ("Link: the inject offset follows the read position, so a prediction lands where the real sample would be.");
         levelLfo2.getSlider().setTooltip ("Level LFO 2: LFO 2 turns the slot down. At +100 % it runs from silence to full level; a negative depth flips the phase, so two slots at +100 % and -100 % take turns.");
         levelEnv2.getSlider().setTooltip ("Level Env 2: positive, envelope 2 opens the slot (silent until a note comes); negative, it ducks the slot.");
-        levelComp.setTooltip ("Level comp: turns the slot down as its position moves beyond the newest sample, so a prediction is about as loud as the newest sample. It never turns the slot up.");
+        tame.setTooltip ("Tame: turns the slot down as its position moves outside the window, where the fit gains level. Half of the gain stays. It never turns the slot up.");
 
-        for (auto* c : std::initializer_list<juce::Component*> { &on, &mode, &position, &cycles, &lfo1, &lfo2, &env, &env2, &inject, &link, &injectLfo1, &injectLfo2, &injectEnv, &injectEnv2, &level, &levelLfo2, &levelEnv2, &ceiling, &ceilingShape, &invert, &levelComp })
+        for (auto* c : std::initializer_list<juce::Component*> { &on, &mode, &position, &cycles, &lfo1, &lfo2, &env, &env2, &inject, &link, &injectLfo1, &injectLfo2, &injectEnv, &injectEnv2, &level, &levelLfo2, &levelEnv2, &ceiling, &ceilingShape, &invert, &tame })
             addAndMakeVisible (c);
 
         // The watchers ran before the controls were visible; run them again.
@@ -144,7 +144,7 @@ namespace ui
         // Level with its modulation; Invert in the space left over, level
         // with the knobs' dials.
         auto rest = layoutRow (outputCaption, level, nullptr, { &levelLfo2, &levelEnv2 });
-        captionButton (outputCaption, levelComp, 56);
+        captionButton (outputCaption, tame, 56);
         const auto besideDial = [] (juce::Rectangle<int> r) { return r.withTrimmedTop (16).withHeight (52).withSizeKeepingCentre (r.getWidth() - 8, 22); };
         invert.setBounds (besideDial (rest));
         area.removeFromTop (4);

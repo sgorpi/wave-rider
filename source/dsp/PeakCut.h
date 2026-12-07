@@ -1,4 +1,4 @@
-/*  Wave Rider — Peak comp: a bell cut at the fit's resonance peak
+/*  Wave Rider — Peak cut: a bell cut at the fit's resonance peak
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -38,9 +38,9 @@
     The controls are shared by all channels: advance() once per sample,
     then process() once per channel.
 
-    See docs/architecture.md, "Peak comp".
+    See docs/architecture.md, "Peak cut".
 */
-class PeakComp
+class PeakCut
 {
 public:
     static constexpr int maxChannels = 2;
@@ -57,7 +57,7 @@ public:
     };
 
     /** Indexed by degree. c (d) is measured on the fit's taps at a position
-        of one window (tests/PeakCompTests.cpp checks it against PolyFit).
+        of one window (tests/PeakCutTests.cpp checks it against PolyFit).
         Degree 0 copies degree 1, so a crossfade from 0 does not move the
         frequency. */
     static constexpr std::array<Shape, PolyFit::maxDegree + 1> shapes { {

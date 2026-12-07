@@ -1,25 +1,25 @@
-/*  Wave Rider — Peak comp: a bell cut at the fit's resonance peak
+/*  Wave Rider — Peak cut: a bell cut at the fit's resonance peak
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
-#include "PeakComp.h"
+#include "PeakCut.h"
 
 #include <algorithm>
 #include <cmath>
 
-void PeakComp::prepare (double sampleRate)
+void PeakCut::prepare (double sampleRate)
 {
     cutDb.reset (sampleRate, smoothingSeconds);
     snapToTarget();
 }
 
-void PeakComp::setTarget (float newCutDb) noexcept
+void PeakCut::setTarget (float newCutDb) noexcept
 {
     cutDb.setTargetValue (juce::jmin (0.0f, newCutDb));
 }
 
-void PeakComp::snapToTarget() noexcept
+void PeakCut::snapToTarget() noexcept
 {
     cutDb.setCurrentAndTargetValue (cutDb.getTargetValue());
     countdown = 0;
@@ -28,7 +28,7 @@ void PeakComp::snapToTarget() noexcept
         s.fill (0.0);
 }
 
-void PeakComp::advance (const FitPair& fit, int degreeFrom, int degreeTo, double degreeMix) noexcept
+void PeakCut::advance (const FitPair& fit, int degreeFrom, int degreeTo, double degreeMix) noexcept
 {
     const auto& to = shapes[(size_t) juce::jlimit (0, PolyFit::maxDegree, degreeTo)];
     const auto& from = shapes[(size_t) juce::jlimit (0, PolyFit::maxDegree, degreeFrom)];
@@ -74,7 +74,7 @@ void PeakComp::advance (const FitPair& fit, int degreeFrom, int degreeTo, double
     }
 }
 
-void PeakComp::updateCoefficients() noexcept
+void PeakCut::updateCoefficients() noexcept
 {
     // Exactly the input at 0 dB; the filter then runs as the plain band-pass.
     active = currentDb < 0.0;

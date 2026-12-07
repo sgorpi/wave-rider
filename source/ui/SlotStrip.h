@@ -53,7 +53,7 @@ namespace ui
         Knob ceiling;
         Choice ceilingShape;
         Toggle invert;
-        Toggle levelComp;
+        Toggle tame;
 
         juce::Rectangle<int> readCaption, injectCaption, outputCaption, ceilingCaption;
 

@@ -50,7 +50,7 @@
   <p id="slot1InjectLfo2Depth" v="0"/>
   <p id="slot1InjectEnvDepth" v="0"/>
   <p id="slot1InjectEnv2Depth" v="0"/>
-  <p id="slot1LevelComp" v="0"/>
+  <p id="slot1Tame" v="0"/>
   <p id="slot2On" v="1"/>
   <p id="slot2Mode" v="0"/>
   <p id="slot2PosMs" v="-3.174414"/>
@@ -71,7 +71,7 @@
   <p id="slot2InjectLfo2Depth" v="-1.920857"/>
   <p id="slot2InjectEnvDepth" v="-6.60005"/>
   <p id="slot2InjectEnv2Depth" v="0"/>
-  <p id="slot2LevelComp" v="0"/>
+  <p id="slot2Tame" v="0"/>
   <p id="slot3On" v="0"/>
   <p id="slot3Mode" v="0"/>
   <p id="slot3PosMs" v="-0.525653"/>
@@ -92,7 +92,7 @@
   <p id="slot3InjectLfo2Depth" v="-1.3337"/>
   <p id="slot3InjectEnvDepth" v="1.40567"/>
   <p id="slot3InjectEnv2Depth" v="0"/>
-  <p id="slot3LevelComp" v="0"/>
+  <p id="slot3Tame" v="0"/>
   <p id="slot4On" v="0"/>
   <p id="slot4Mode" v="0"/>
   <p id="slot4PosMs" v="1.855436"/>
@@ -113,8 +113,8 @@
   <p id="slot4InjectLfo2Depth" v="0.09109"/>
   <p id="slot4InjectEnvDepth" v="-4.86263"/>
   <p id="slot4InjectEnv2Depth" v="0"/>
-  <p id="slot4LevelComp" v="0"/>
-  <p id="peakCompDb" v="0"/>
+  <p id="slot4Tame" v="0"/>
+  <p id="peakCutDb" v="0"/>
   <p id="evalDriveDb" v="8.203557"/>
   <p id="evalGritType" v="0"/>
   <p id="evalGrit" v="34.3756"/>

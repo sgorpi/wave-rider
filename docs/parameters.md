@@ -109,7 +109,7 @@ Replace `N` with the slot number, e.g. `slot1PosMs`.
 | `slotNInjectEnv2Depth` | Slot N Inject Env 2 | float | -100 .. +100, sym. skew | 0 | % | 20 ms |
 | `slotNLevelLfo2Depth` | Slot N Level LFO 2 | float | -100 .. +100, linear | 0 | % | 20 ms |
 | `slotNLevelEnv2Depth` | Slot N Level Env 2 | float | -100 .. +100, linear | 0 | % | 20 ms |
-| `slotNLevelComp` | Slot N Level Comp | bool | — | off | — | 10 ms fade |
+| `slotNTame` | Slot N Tame | bool | — | off | — | 10 ms fade |
 
 Notes:
 - In **Free** mode the position is `slotNPosMs`. In **Note** mode it is `slotNPosCycles` times the period of the tracked note; `slotNPosMs` is ignored. Both parameters keep their values when the mode changes.
@@ -125,7 +125,7 @@ Notes:
   - `g = g_lfo · g_env`, applied after the Ceiling together with Level and Invert, like a VCA: the ceiling's distortion does not change. At depth 0 the factor is exactly 1.
   - Steps in the source pass through: LFO 2's 1 ms slew limit softens Square and Sample & Hold, and an attack as short as 0.1 ms clicks if you set it so.
   - There are no level depths for LFO 1 or envelope 1.
-- **Level comp** turns the slot down as its position moves outside the window, on either side, where the fit gains level. The cut grows with the distance from the window in windows, starts softly at the edge, and is half of the fit's noise power gain in dB, so far positions still clip and distort. It only attenuates: positions inside the window, and degree 0, are not changed. It follows the base position (Position or Cycles), not the modulation, so LFO and envelope still swing the level. It follows the degree and the window, and acts before the Ceiling. Off, the slot is bit-identical to one without it. Details in architecture.md, "Level comp".
+- **Tame** turns the slot down as its position moves outside the window, on either side, where the fit gains level. The cut grows with the distance from the window in windows, starts softly at the edge, and is half of the fit's noise power gain in dB, so far positions still clip and distort. It only attenuates: positions inside the window, and degree 0, are not changed. It follows the base position (Position or Cycles), not the modulation, so LFO and envelope still swing the level. It follows the degree and the window, and acts before the Ceiling. Off, the slot is bit-identical to one without it. Details in architecture.md, "Tame".
 - **Ceiling** shapes the slot's value before the safety clamp and before Level. With `T` = the ceiling as a gain and `x` the fit's value:
   - `T = 16 · 10^((dB − 24) / 20)`: 16 at +24 dB, 1.01 at 0 dB, 0.064 at −24 dB. The scale is 0.08 dB off a plain dB-to-gain conversion so that the top of the range lands exactly on the ±16 safety clamp, which is what makes the default bit-identical to a slot without a ceiling.
   - `T` glides in a straight line in dB over 20 ms. A Hard/Log change crossfades the two shapes over 10 ms.
@@ -139,7 +139,7 @@ Notes:
 
 | ID | Name | Type | Range | Default | Unit | Smoothing |
 |----|------|------|-------|---------|------|-----------|
-| `peakCompDb` | Peak Comp | float | -12 .. 0 | 0 | dB | 20 ms; its frequency follows Degree and Window and glides with their crossfades |
+| `peakCutDb` | Peak Cut | float | -12 .. 0 | 0 | dB | 20 ms; its frequency follows Degree and Window and glides with their crossfades |
 | `evalDriveDb` | Eval Drive | float | 0 .. 36 | 0 | dB | 20 ms |
 | `evalGritType` | Eval Grit Type | choice | Bias / Foldback / Bit Crush | Bias | — | 10 ms crossfade |
 | `evalGrit` | Eval Grit | float | 0 .. 100 | 0 | % | 20 ms |
@@ -154,7 +154,7 @@ Notes:
 | `bypass` | Bypass | bool | — | off | — | 10 ms crossfade to latency-aligned dry; returned from `getBypassParameter()` |
 
 Notes:
-- **Peak comp** is a bell cut on the sum of the four slots, before the Eval shaper. It sits at the peak that the fit puts into every slot at or beyond the newest sample, at `c(d) / W` (degree `d`, window `W`). The value is by how much that peak goes down: −6 dB lowers it by 6 dB, −12 dB by about 12 dB. At 0 dB it is not in the path. At degree 0 it does nothing. Details in architecture.md, "Peak comp".
+- **Peak cut** is a bell cut on the sum of the four slots, before the Eval shaper. It sits at the peak that the fit puts into every slot at or beyond the newest sample, at `c(d) / W` (degree `d`, window `W`). The value is by how much that peak goes down: −6 dB lowers it by 6 dB, −12 dB by about 12 dB. At 0 dB it is not in the path. At degree 0 it does nothing. Details in architecture.md, "Peak cut".
 - **Eval shaper** acts on the sum of the four slots; **Total shaper** acts after the mix.
 - **Drive** pushes the signal into a tanh curve with compensated output level.
 - **Grit** adds a second kind of distortion in front of that tanh curve, after the drive gain. The amount is 0 .. 100 %; at 0 % every type is inactive. The type selects what the amount does:
@@ -191,12 +191,12 @@ The Randomise button changes the parameters in the ticked groups. Slot groups ap
 | Inject | `slotNInjectMs` | ticked | |
 | Inject modulation | `slotNInjectLfo1Depth`, `slotNInjectLfo2Depth`, `slotNInjectEnvDepth`, `slotNInjectEnv2Depth` | ticked | |
 | Slot level | `slotNGainDb`, `slotNCeilingDb`, `slotNCeilingShape` | off | random range of the level limited to −24 .. 0 dB, so four slots cannot all jump to +12 dB; of the ceiling to −12 .. +24 dB, so a slot does not land on a quiet square wave |
-| Slot switches | `slotNMode`, `slotNInjectLink`, `slotNInvert`, `slotNLevelComp` | off | |
+| Slot switches | `slotNMode`, `slotNInjectLink`, `slotNInvert`, `slotNTame` | off | |
 | Level modulation | `slotNLevelLfo2Depth`, `slotNLevelEnv2Depth` | off | |
 | Fit | `polyDegree`, `polyWindowMs`, `preFilterHz` | off | |
 | LFO shape and rate | `lfoNRateHz`, `lfoNDivision`, `lfoNShape`, `lfoNPhase` (N = 1, 2) | off | |
 | Envelope and glide | `envAttackMs`, `envDecayMs`, `envSustain`, `envReleaseMs`, `envCurve`, `env2AttackMs`, `env2DecayMs`, `env2Sustain`, `env2ReleaseMs`, `env2Curve`, `glideMs` | off | |
-| Tone | `peakCompDb`, `evalDriveDb`, `evalGritType`, `evalGrit`, `totalDriveDb`, `totalGritType`, `totalGrit` | off | random range of both drives limited to 0 .. 18 dB |
+| Tone | `peakCutDb`, `evalDriveDb`, `evalGritType`, `evalGrit`, `totalDriveDb`, `totalGritType`, `totalGrit` | off | random range of both drives limited to 0 .. 18 dB |
 
 Never randomised:
 - `inputGainDb`, `outputGainDb`, `mix`, `hardClipOn`, `hardClipDb`, `bypass`: they set levels and safety, not the character of the sound.

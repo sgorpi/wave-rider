@@ -257,7 +257,7 @@ juce::StringArray Randomiser::parametersIn (Group group, int slot)
         case Group::inject: return inSlot ({ slot::injectMs });
         case Group::injectModulation: return inSlot ({ slot::injectLfo1Depth, slot::injectLfo2Depth, slot::injectEnvDepth, slot::injectEnv2Depth });
         case Group::slotLevel: return inSlot ({ slot::gainDb, slot::ceilingDb, slot::ceilingShape });
-        case Group::slotSwitches: return inSlot ({ slot::mode, slot::injectLink, slot::invert, slot::levelComp });
+        case Group::slotSwitches: return inSlot ({ slot::mode, slot::injectLink, slot::invert, slot::tame });
         case Group::levelModulation: return inSlot ({ slot::levelLfo2Depth, slot::levelEnv2Depth });
         case Group::fit: return { id::polyDegree, id::polyWindowMs, id::preFilterHz };
 
@@ -273,7 +273,7 @@ juce::StringArray Randomiser::parametersIn (Group group, int slot)
         }
 
         case Group::envelope: return { id::envAttackMs, id::envDecayMs, id::envSustain, id::envReleaseMs, id::envCurve, id::env2AttackMs, id::env2DecayMs, id::env2Sustain, id::env2ReleaseMs, id::env2Curve, id::glideMs };
-        case Group::tone: return { id::peakCompDb, id::evalDriveDb, id::evalGritType, id::evalGrit, id::totalDriveDb, id::totalGritType, id::totalGrit };
+        case Group::tone: return { id::peakCutDb, id::evalDriveDb, id::evalGritType, id::evalGrit, id::totalDriveDb, id::totalGritType, id::totalGrit };
     }
 
     return {};

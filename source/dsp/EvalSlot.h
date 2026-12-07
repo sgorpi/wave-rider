@@ -30,7 +30,7 @@
     Level modulation (LFO 2 and envelope 2) only turns the slot down, after
     the ceiling, like a VCA after Level. See levelModulation().
 
-    Level comp scales the fit's value by levelCompensation(), which turns
+    Tame scales the fit's value by tameGain(), which turns
     the slot down as its base position (without modulation) moves outside
     the window, where the fit gains level. It acts before the ceiling.
 
@@ -80,18 +80,18 @@ public:
         float levelMod = 1.0f; // the level modulation, 0 .. 1
         double ceiling = valueLimit; // T, as a gain
         double logAmount = 0.0; // 0 = Hard, 1 = Log
-        double levelCompAmount = 0.0; // 0 = off, 1 = on
-        double levelComp = 1.0; // the compensation gain; the caller sets it from levelCompensation()
+        double tameAmount = 0.0; // 0 = off, 1 = on
+        double tame = 1.0; // Tame's gain; the caller sets it from tameGain()
 
-        double basePositionSamples = 0.0; // the position without modulation, for Level comp
+        double basePositionSamples = 0.0; // the position without modulation, for Tame
     };
 
-    /** Level comp cuts this fraction of the fit's noise gain, in dB. Less
+    /** Tame cuts this fraction of the fit's noise gain, in dB. Less
         than all of it, so part of the boost and its clipping stays. */
-    static constexpr double compStrength = 0.5;
+    static constexpr double tameStrength = 0.5;
 
-    /** Width of Level comp's soft start at the window edge, in windows. */
-    static constexpr double compKneeWindows = 0.25;
+    /** Width of Tame's soft start at the window edge, in windows. */
+    static constexpr double tameKneeWindows = 0.25;
 
     void prepare (double sampleRate);
 
@@ -118,7 +118,7 @@ public:
         float levelEnv2DepthPercent = 0.0f;
         float ceilingDb = ceilingTopDb;
         bool logCeiling = false; // Ceiling Shape Log instead of Hard
-        bool levelComp = false;
+        bool tame = false;
     };
 
     void setTargets (const Targets& targets) noexcept;
@@ -154,7 +154,7 @@ public:
         return positionSamples < oldest ? oldest - positionSamples : 0.0;
     }
 
-    /** The gain of Level comp for one fit and degree at a position. x is
+    /** The gain of Tame for one fit and degree at a position. x is
         the distance outside the window in windows, softened by the knee to
         sqrt (x² + knee²) - knee, so the cut starts with zero slope. The cut
         is `strength` times the noise law in dB:
@@ -163,11 +163,11 @@ public:
         centre, so it is read on the future side for both sides. Exactly 1
         inside the window; never above 1. Strength 1 with no knee is the full
         law, where white noise is as loud at any position as at 0. */
-    static double compGain (const RefreshingFit& fit,
+    static double tameCurve (const RefreshingFit& fit,
         double positionSamples,
         int degree,
-        double strength = compStrength,
-        double knee = compKneeWindows) noexcept
+        double strength = tameStrength,
+        double knee = tameKneeWindows) noexcept
     {
         const double window = fit.getWindowSamples();
         const double x = distanceOutside (positionSamples, window) / window;
@@ -185,18 +185,18 @@ public:
         return std::pow (juce::jlimit (0.0, 1.0, ratio), 0.5 * strength);
     }
 
-    /** The gain of Level comp for this frame: compGain() at the base
+    /** The gain of Tame for this frame: tameCurve() at the base
         position, so the modulation still swings the level. During a window
         change the gains of the two fits are crossfaded, and during a degree
         change the gains of the two degrees. The frame's amount fades it in:
-        exactly 1 while Level comp is off. */
-    static double levelCompensation (const FitPair& fit, const Frame& frame, int degreeFrom, int degreeTo, double degreeMix) noexcept
+        exactly 1 while Tame is off. */
+    static double tameGain (const FitPair& fit, const Frame& frame, int degreeFrom, int degreeTo, double degreeMix) noexcept
     {
-        if (frame.levelCompAmount <= 0.0)
+        if (frame.tameAmount <= 0.0)
             return 1.0;
 
         const auto gainFor = [&fit, &frame] (int degree) {
-            return fit.crossfaded ([&frame, degree] (const RefreshingFit& f) { return compGain (f, frame.basePositionSamples, degree); });
+            return fit.crossfaded ([&frame, degree] (const RefreshingFit& f) { return tameCurve (f, frame.basePositionSamples, degree); });
         };
 
         double gain = gainFor (degreeTo);
@@ -207,7 +207,7 @@ public:
             gain = from + degreeMix * (gain - from);
         }
 
-        return 1.0 + frame.levelCompAmount * (gain - 1.0);
+        return 1.0 + frame.tameAmount * (gain - 1.0);
     }
 
     /** The gain of the level modulation, 0 .. 1, for depths of -1 .. +1.
@@ -246,12 +246,12 @@ public:
         return ceiling * std::asinh (value / ceiling);
     }
 
-    /** Applies Level comp and the ceiling to a finite value from read(),
+    /** Applies Tame and the ceiling to a finite value from read(),
         limits it and applies the frame's gain and level modulation. */
     static float scale (double value, const Frame& frame) noexcept
     {
-        // Exact while Level comp is off: levelComp is then 1.
-        const double compensated = value * frame.levelComp;
+        // Exact while Tame is off: tame is then 1.
+        const double compensated = value * frame.tame;
         auto shaped = hardCeiling (compensated, frame.ceiling);
 
         // Only while Log is on or fading, so that Hard is exactly the clamp.
@@ -281,5 +281,5 @@ private:
     juce::SmoothedValue<float> polarity; // +1 .. -1, passes through zero
     juce::SmoothedValue<double, juce::ValueSmoothingTypes::Multiplicative> ceiling; // T; a straight line in dB
     juce::SmoothedValue<double> logAmount; // 0 = Hard, 1 = Log
-    juce::SmoothedValue<double> levelCompAmount; // 0 = off, 1 = on
+    juce::SmoothedValue<double> tameAmount; // 0 = off, 1 = on
 };

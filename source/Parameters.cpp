@@ -207,7 +207,7 @@ namespace params
             group->addChild (makeFloat (slotId (n, slot::injectLfo2Depth), named ("Inject LFO 2"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
             group->addChild (makeFloat (slotId (n, slot::injectEnvDepth), named ("Inject Env 1"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
             group->addChild (makeFloat (slotId (n, slot::injectEnv2Depth), named ("Inject Env 2"), symRange (-100.0f, 100.0f), 0.0f, "%", 1));
-            group->addChild (makeBool (slotId (n, slot::levelComp), named ("Level Comp"), false));
+            group->addChild (makeBool (slotId (n, slot::tame), named ("Tame"), false));
 
             return group;
         }
@@ -218,7 +218,7 @@ namespace params
 
             const auto grit = gritTypeChoices();
 
-            group->addChild (makeFloat (id::peakCompDb, "Peak Comp", linearRange (-12.0f, 0.0f), 0.0f, "dB", 1));
+            group->addChild (makeFloat (id::peakCutDb, "Peak Cut", linearRange (-12.0f, 0.0f), 0.0f, "dB", 1));
             group->addChild (makeFloat (id::evalDriveDb, "Eval Drive", linearRange (0.0f, 36.0f), 0.0f, "dB", 1));
             group->addChild (makeChoice (id::evalGritType, "Eval Grit Type", grit, 0));
             group->addChild (makeFloat (id::evalGrit, "Eval Grit", linearRange (0.0f, 100.0f), 0.0f, "%", 1));
