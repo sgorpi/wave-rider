@@ -148,13 +148,14 @@ Notes:
 | `totalDriveDb` | Total Drive | float | 0 .. 36 | 0 | dB | 20 ms |
 | `totalGritType` | Total Grit Type | choice | Bias / Foldback / Bit Crush | Bias | — | 10 ms crossfade |
 | `totalGrit` | Total Grit | float | 0 .. 100 | 0 | % | 20 ms |
-| `hardClipOn` | Hard Clip | bool | — | off | — | 10 ms crossfade |
+| `hardClipOn` | Hard Clip | bool | — | on | — | 10 ms crossfade |
 | `hardClipDb` | Clip Level | float | -24 .. 0 | 0 | dBFS | 20 ms |
 | `outputGainDb` | Output | float | -24 .. +24 | 0 | dB | 20 ms |
 | `bypass` | Bypass | bool | — | off | — | 10 ms crossfade to latency-aligned dry; returned from `getBypassParameter()` |
 
 Notes:
 - **Peak cut** is a bell cut on the sum of the four slots, before the Eval shaper. It sits at the peak that the fit puts into every slot at or beyond the newest sample, at `c(d) / W` (degree `d`, window `W`). The value is by how much that peak goes down: −6 dB lowers it by 6 dB, −12 dB by about 12 dB. At 0 dB it is not in the path. At degree 0 it does nothing. Details in architecture.md, "Peak cut".
+- **Hard Clip** is on by default and in every factory preset, at 0 dBFS, so a slot far beyond the window cannot send more than full scale to the host. Below 0 dBFS it changes nothing. Sessions keep their own setting.
 - **Eval shaper** acts on the sum of the four slots; **Total shaper** acts after the mix.
 - **Drive** pushes the signal into a tanh curve with compensated output level.
 - **Grit** adds a second kind of distortion in front of that tanh curve, after the drive gain. The amount is 0 .. 100 %; at 0 % every type is inactive. The type selects what the amount does:

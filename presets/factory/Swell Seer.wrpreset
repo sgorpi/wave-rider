@@ -123,7 +123,7 @@
   <p id="totalDriveDb" v="0"/>
   <p id="totalGritType" v="0"/>
   <p id="totalGrit" v="0"/>
-  <p id="hardClipOn" v="0"/>
+  <p id="hardClipOn" v="1"/>
   <p id="hardClipDb" v="0"/>
   <p id="outputGainDb" v="-6"/>
 </WaveRiderPreset>

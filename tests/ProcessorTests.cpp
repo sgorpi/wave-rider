@@ -198,6 +198,7 @@ TEST_CASE ("Input and output gain scale the signal", "[processor]")
 {
     PluginProcessor plugin;
     setParam (plugin, "mix", 0.0f);
+    setParam (plugin, "hardClipOn", 0.0f); // the gains, not the clip at 0 dBFS
     setParam (plugin, "inputGainDb", 6.0f);
     setParam (plugin, "outputGainDb", -18.0f);
     plugin.prepareToPlay (sampleRate, blockSize);
@@ -245,6 +246,7 @@ TEST_CASE ("Bypass crossfades to the untouched input", "[processor]")
     PluginProcessor plugin;
     REQUIRE (setLayout (plugin, numChannels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo()));
     setParam (plugin, "mix", 0.0f);
+    setParam (plugin, "hardClipOn", 0.0f); // the gain, not the clip at 0 dBFS
     setParam (plugin, "inputGainDb", 6.0f); // noise of +-0.8 stays under the +-2.0 ceiling
     plugin.prepareToPlay (sampleRate, blockSize);
 
@@ -478,6 +480,7 @@ TEST_CASE ("Slot 1 on/off, level and invert", "[processor][fit]")
     const auto run = [&input] (const std::function<void (PluginProcessor&)>& configure) {
         PluginProcessor plugin;
         REQUIRE (setLayout (plugin, juce::AudioChannelSet::mono()));
+        setParam (plugin, "hardClipOn", 0.0f); // linear, so +6 dB stays +6 dB
         configure (plugin);
         plugin.prepareToPlay (sampleRate, blockSize);
         return processInBlocks (plugin, input);
@@ -549,6 +552,7 @@ TEST_CASE ("Mix blends dry and wet", "[processor][fit]")
         PluginProcessor plugin;
         REQUIRE (setLayout (plugin, juce::AudioChannelSet::mono()));
         setParam (plugin, "mix", mixPercent);
+        setParam (plugin, "hardClipOn", 0.0f); // linear, so the blend is exact
         setParam (plugin, "slot1PosMs", positionMs);
         plugin.prepareToPlay (sampleRate, blockSize);
         return processInBlocks (plugin, input);

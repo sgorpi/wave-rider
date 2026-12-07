@@ -37,7 +37,7 @@ Native JUCE editor, everything on one page. Global (presets, randomiser, the fit
 
 ## What "done" sounds and looks like
 
-1. With default settings the plugin is close to transparent, zero-latency, and passes pluginval.
+1. With default settings the plugin is close to transparent (below 0 dBFS, where the default hard clip does nothing), zero-latency, and passes pluginval.
 2. Sweeping one slot's position from the past into the future goes smoothly from "soft" to "aggressive" without clicks.
 3. Playing a MIDI note while audio runs audibly tunes the effect to that note; glide slides it.
 4. No setting, however extreme, produces output above the safety ceiling, a NaN, or a stuck silent state.
