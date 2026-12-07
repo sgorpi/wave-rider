@@ -1,5 +1,5 @@
-/*  Wave Rider — the scope: input and fit around the newest sample, the wet
-    response, and the fit of a step
+/*  Wave Rider — the scope: input and fit around the newest sample, and the
+    fit of a step
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -8,7 +8,6 @@
 
 #include "../dsp/PolyFit.h"
 #include "../dsp/ScopeSnapshot.h"
-#include "../dsp/WetResponse.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 class PluginProcessor;
@@ -20,7 +19,6 @@ namespace ui
     /** What the scope shows. The names are saved in the `Editor` child. */
     enum class ScopeMode {
         live, // the input around the fit, the fit, the slots
-        response, // the wet path's magnitude response
         step // the fit of a still unit step
     };
 
@@ -58,16 +56,12 @@ namespace ui
         The feed fetches markerRateHz times per second, so the slot markers
         move smoothly in every mode. In Live it copies the input and the fit
         only at the chosen rate, which keeps the wave readable. The feed also
-        keeps the time axis, the Response curves and the Step fit, so both
-        views agree. Frozen, it fetches nothing and everything stands still.
+        keeps the time axis and the Step fit, so both views agree. Frozen, it fetches nothing and everything stands still.
     */
     class ScopeFeed : private juce::Timer
     {
       public:
         static constexpr int markerRateHz = 30;
-
-        /** The Response view's range below its top. */
-        static constexpr double responseRangeDb = 48.0;
 
         /** The time axis never gets shorter than this on either side. */
         static constexpr double shortestHalfMs = 0.1;
@@ -78,9 +72,10 @@ namespace ui
         void setFrozen (bool shouldFreeze);
         bool isFrozen() const noexcept { return frozen; }
 
-        /** How often the Live wave is copied; one of editorState::scopeRatesHz. */
-        void setRateHz (int hz);
-        int getRateHz() const noexcept { return rateHz; }
+        /** How often the Live wave is copied, per second; one of
+            editorState::scopeRatesHz. */
+        void setRateHz (double hz);
+        double getRateHz() const noexcept { return rateHz; }
 
         void setMode (ScopeMode newMode);
         ScopeMode getMode() const noexcept { return mode; }
@@ -107,12 +102,17 @@ namespace ui
         /** The Live view's vertical scale: the input's peak in view. */
         double getWavePeak() const noexcept { return wavePeak; }
 
-        /** The Response view's curves and the top of its scale in dB. */
-        const WetResponse& getResponse() const noexcept { return *response; }
-        double getResponseTopDb() const noexcept { return responseTop.get(); }
+        /** Where the Step view's step jumps, as a fraction of the window from
+            its oldest sample. Off the centre: a step at the centre is
+            symmetric, so the even-degree basis polynomials would add nothing
+            and degree 2 would draw the same as 1, 4 the same as 3. */
+        static constexpr double stepAt = 2.0 / 3.0;
 
-        /** The Step view: the fit of a unit step at the window's centre. */
+        /** The Step view: the fit of a unit step at stepAt of the window. */
         double evaluateStep (double positionSamples) const noexcept;
+
+        /** Where the step jumps, in samples from the fit's newest sample. */
+        double getStepEdgeSamples() const noexcept { return -(stepWindow - 1.0) * (1.0 - stepAt); }
         int getStepWindowSamples() const noexcept { return stepWindow; }
         double getStepLow() const noexcept { return stepLow; }
         double getStepHigh() const noexcept { return stepHigh; }
@@ -125,9 +125,6 @@ namespace ui
         /** The next value up in 1, 2, 5, 10, 20, ... */
         static double roundUpTo125 (double value) noexcept;
 
-        /** Rounded up to whole 6 dB up to +48 dB, 12 dB up to +96 dB, and
-            24 dB above that, so a growing curve rarely moves the scale. */
-        static double roundUpDb (double db) noexcept;
 
       private:
         friend class ScopeView;
@@ -135,7 +132,6 @@ namespace ui
         void timerCallback() override;
         void updateTimeAxis (double elapsedSeconds);
         void updateWavePeak (double elapsedSeconds);
-        void updateResponse (double elapsedSeconds);
         void updateStep();
 
         PluginProcessor& processor;
@@ -143,7 +139,7 @@ namespace ui
         std::unique_ptr<ScopeSnapshot> wave;
         bool hasWave = false;
         bool frozen = false;
-        int rateHz = 0;
+        double rateHz = 1.0;
         ScopeMode mode = ScopeMode::live;
         std::vector<ScopeView*> views;
 
@@ -154,9 +150,6 @@ namespace ui
 
         HeldScale halfSpanMs;
         double wavePeak = 0.1;
-
-        std::unique_ptr<WetResponse> response;
-        HeldScale responseTop;
 
         PolyFit stepFit;
         int stepWindow = 0;
@@ -174,11 +167,8 @@ namespace ui
         the input that came after it, so a positive inject offset shows which
         input sample its value lands on.
 
-        Response: the magnitude of the wet path over frequency, bold for the
-        sum of the slots, faint for each slot.
-
-        Step: the fit of a still unit step at the centre of the window, out
-        to the slots' reach, with the slot markers on it.
+        Step: the fit of a still unit step in the window, out to the slots'
+        reach, with the slot markers on it.
     */
     class ScopeView : public juce::Component
     {
@@ -191,8 +181,8 @@ namespace ui
         // The feed's, for convenience.
         void setFrozen (bool shouldFreeze) { feed.setFrozen (shouldFreeze); }
         bool isFrozen() const noexcept { return feed.isFrozen(); }
-        void setRateHz (int hz) { feed.setRateHz (hz); }
-        int getRateHz() const noexcept { return feed.getRateHz(); }
+        void setRateHz (double hz) { feed.setRateHz (hz); }
+        double getRateHz() const noexcept { return feed.getRateHz(); }
         bool update() { return feed.update(); }
         const ScopeSnapshot* getSnapshot() const noexcept { return feed.getSnapshot(); }
 
@@ -208,7 +198,6 @@ namespace ui
       private:
         void paintLive (juce::Graphics&, juce::Rectangle<float> plot);
         void paintStep (juce::Graphics&, juce::Rectangle<float> plot);
-        void paintResponse (juce::Graphics&, juce::Rectangle<float> plot);
 
         /** The regions and the time grid of Live and Step. */
         void paintTimeAxis (juce::Graphics&, juce::Rectangle<float> plot, const ScopeSnapshot& fit, int lookbackSamples);

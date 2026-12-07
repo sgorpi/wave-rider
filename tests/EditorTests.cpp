@@ -5,6 +5,7 @@
 
 #include <PluginEditor.h>
 #include <PluginProcessor.h>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <ui/EditorState.h>
 #include <ui/RoutingHint.h>
@@ -525,7 +526,8 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
 
         auto& strip = open.editor->getPanel().getGlobalSection().getScopeStrip();
 
-        CHECK (scope.getScopeView().getRateHz() == ui::editorState::defaultScopeRateHz);
+        CHECK (scope.getScopeView().getRateHz() == Catch::Approx (ui::editorState::defaultScopeRateHz));
+        CHECK (scope.getRateBox().getText() == "Slow");
         CHECK_FALSE (scope.getFreezeButton().getToggleState());
         CHECK (strip.getModeBox().getText() == "Live");
         CHECK (scope.getScopeView().getFeed().getMode() == ui::ScopeMode::live);
@@ -534,14 +536,14 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
         scope.getFreezeButton().triggerClick();
         REQUIRE (scope.getRateBox().getItemText (0) == "Very slow");
         scope.getRateBox().setSelectedItemIndex (0, juce::sendNotificationSync);
-        REQUIRE (strip.getModeBox().getItemText (2) == "Step");
-        strip.getModeBox().setSelectedItemIndex (2, juce::sendNotificationSync);
+        REQUIRE (strip.getModeBox().getItemText (1) == "Step");
+        strip.getModeBox().setSelectedItemIndex (1, juce::sendNotificationSync);
         open.plugin.randomiser.setSettings ({ 40.0f, Randomiser::Settings::defaultGroups(), std::bitset<4> ("0011") });
         settle();
 
         CHECK (scope.getScopeView().isFrozen());
-        CHECK (scope.getScopeView().getRateHz() == 1);
-        CHECK ((int) ui::editorState::get (plugin.apvts.state).getProperty (ui::editorState::scopeRateHz) == 1);
+        CHECK (scope.getScopeView().getRateHz() == Catch::Approx (0.5));
+        CHECK ((double) ui::editorState::get (plugin.apvts.state).getProperty (ui::editorState::scopeRateHz) == Catch::Approx (0.5));
         CHECK (scope.getScopeView().getFeed().getMode() == ui::ScopeMode::step);
         CHECK (ui::editorState::get (plugin.apvts.state).getProperty (ui::editorState::scopeMode).toString() == "Step");
         data = stateOf (plugin);
@@ -556,7 +558,7 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
         CHECK (scope.getFreezeButton().getToggleState());
         CHECK (scope.getScopeView().isFrozen());
         CHECK (scope.getRateBox().getSelectedItemIndex() == 0);
-        CHECK (scope.getScopeView().getRateHz() == 1);
+        CHECK (scope.getScopeView().getRateHz() == Catch::Approx (0.5));
         CHECK (open.editor->getPanel().getGlobalSection().getScopeStrip().getModeBox().getText() == "Step");
         CHECK (scope.getScopeView().getFeed().getMode() == ui::ScopeMode::step);
         CHECK (open.editor->getPanel().getRandomControls().getAmountSlider().getValue() == 40.0);
@@ -576,7 +578,7 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
 TEST_CASE ("The scope mode follows a state load while the editor is open", "[editor][scope]")
 {
     PluginProcessor other;
-    ui::editorState::get (other.apvts.state).setProperty (ui::editorState::scopeMode, "Response", nullptr);
+    ui::editorState::get (other.apvts.state).setProperty (ui::editorState::scopeMode, "Step", nullptr);
     const auto data = stateOf (other);
 
     PluginProcessor plugin;
@@ -587,8 +589,8 @@ TEST_CASE ("The scope mode follows a state load while the editor is open", "[edi
     plugin.setStateInformation (data.getData(), (int) data.getSize());
     settle();
 
-    CHECK (strip.getModeBox().getText() == "Response");
-    CHECK (strip.getScopeView().getFeed().getMode() == ui::ScopeMode::response);
+    CHECK (strip.getModeBox().getText() == "Step");
+    CHECK (strip.getScopeView().getFeed().getMode() == ui::ScopeMode::step);
 }
 
 TEST_CASE ("A size saved with another aspect ratio keeps its width", "[editor]")

@@ -18,7 +18,7 @@ Wave Rider follows your sound with a smooth curve: a polynomial fitted to the la
 - Each slot can place its result earlier or later in the output: vibrato and Doppler-like slides.
 - Two LFOs (tempo sync, locked to the song position), two envelopes with curves, and MIDI note tracking with glide.
 - Two shapers with drive and grit (Bias, Foldback, Bit Crush), a hard clip, and Residual mode: only what the curve could not follow.
-- A scope with three views: the input and the fitted curve with where each slot reads (Live), the frequency response of the slots (Response), and how the fit follows a step (Step).
+- A scope with two views: the input and the fitted curve with where each slot reads (Live), and how the fit follows a step (Step).
 - Every control on one page. The slots are rows that line up, so a knob sits in the same place in each slot. The editor scales from 75 % to 200 %.
 - 23 factory presets, user presets shared by all plugin formats, and a randomiser with undo.
 - A fixed safety clip: no setting can blow up your speakers.
@@ -64,9 +64,8 @@ The signature must be "Good" and come from this key: `5A94 9FF0 2445 37DF 6A33  
 
 The scope sits under the global knobs. The menu on it picks what it shows; the button next to it opens a large view over the modulation section.
 
-- **Live**: the input around the fitted curve. The thick line is the fit over its window; the thin line is where it extrapolates. A dot marks where each slot reads, a diamond where its value lands in the output. Right of the centre, in a lighter tint, is the input that came after the fit, so you can see how well a slot reading the future predicts it. Rate (in the large view) sets how often the wave redraws; the markers always move smoothly.
-- **Response**: the frequency response of the slots at their current positions, without audio. The bold curve is the sum of the slots, with the Pre-filter and Peak Cut; the faint curves are the slots on their own. The dashed line is the fit's peak, where Peak Cut works. Use it to see how far a slot boosts the highs, and what Tame, Peak Cut and the levels do about it.
-- **Step**: the fit of a still step at the middle of the window. It shows how much the fit smooths and overshoots, and where each slot reads on it.
+- **Live**: the input around the fitted curve. The thick line is the fit over its window; the thin line is where it extrapolates. A dot marks where each slot reads, a diamond where its value lands in the output. Right of the centre, in a lighter tint, is the input that came after the fit, so you can see how well a slot reading the future predicts it. Rate (in the large view) sets how often the wave redraws, from every 2 seconds to 30 times a second; the markers always move smoothly.
+- **Step**: the fit of a still step, two thirds into the window. It shows how much the fit smooths and overshoots at each degree, and where each slot reads on it.
 
 The time axis follows how far the slots' modulation can reach, not where they are now, so it stays still while an LFO sweeps.
 
