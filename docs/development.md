@@ -29,7 +29,7 @@ pluginval --strictness-level 10 --validate "build/WaveRider_artefacts/Release/VS
 
 A change is done when the tests pass and pluginval passes. pluginval prints no success line; go by its exit code.
 
-`./build/Benchmarks` times start-up and one 512-sample stereo block (about 0.32 ms at 48 kHz with four modulated slots at degree 8 and both shapers on Bias).
+`./build/Benchmarks` times start-up, one 512-sample stereo block (about 0.32 ms at 48 kHz with four modulated slots at degree 8 and both shapers on Bias), and the scope's Response view (a window change, 1.4–6 ms; a frame, about 40 µs).
 
 ### Hidden helpers in the test binary
 
@@ -43,7 +43,7 @@ Tags that start with `.` do not run by default. Run them by tag:
 | `[.writefactory]` | Rewrites the factory presets. See "Changing a factory preset". |
 | `[.prefiltersweep]` | Prints the high-frequency artifacts of fast pre-filter sweeps, per degree, position and block size. See architecture.md, "Pre-filter". |
 | `[.screenshot]` | Writes `docs/images/wave-rider.png` for the README: Tidal Flange on a sawtooth chord, at 2× (2400 × 1220). Run it from the repository root. |
-| `[.layoutshot]` | Renders the editor with a few slots on to `$WAVE_RIDER_SCREENSHOT` (a `.png` path). `WAVE_RIDER_SCREENSHOT_SCALE=2` for a sharper image; `WAVE_RIDER_SCREENSHOT_OVERLAY=saveas`, `rename` or `replace` opens that preset overlay; `scope` opens the large scope, `random` the randomiser options. |
+| `[.layoutshot]` | Renders the editor with a few slots on to `$WAVE_RIDER_SCREENSHOT` (a `.png` path). `WAVE_RIDER_SCREENSHOT_SCALE=2` for a sharper image; `WAVE_RIDER_SCREENSHOT_OVERLAY=saveas`, `rename` or `replace` opens that preset overlay; `scope` opens the large scope, `random` the randomiser options. `WAVE_RIDER_SCREENSHOT_SCOPE_MODE=Live`, `Response` or `Step` picks the scope's view. |
 
 ## Maintenance recipes
 

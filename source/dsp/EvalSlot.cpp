@@ -139,3 +139,41 @@ EvalSlot::Frame EvalSlot::advance (const ModSources::Values& mod) noexcept
     frame.tameAmount = tameAmount.getNextValue();
     return frame;
 }
+
+EvalSlot::Reaches EvalSlot::getReach (double periodSamples) const noexcept
+{
+    // base ± the LFO depths, plus each envelope's depth on one side; all
+    // times the unit of 100 % depth.
+    const auto around = [] (double base, double unit, const auto& lfoDepths, const auto& envDepths) {
+        double lfo = 0.0;
+
+        for (const auto& depth : lfoDepths)
+            lfo += std::abs (depth.getCurrentValue());
+
+        Reach reach { base - lfo * unit, base + lfo * unit };
+
+        for (const auto& depth : envDepths)
+        {
+            const double env = depth.getCurrentValue() * unit;
+            (env < 0.0 ? reach.low : reach.high) += env;
+        }
+
+        return reach;
+    };
+
+    const auto blend = [] (Reach a, Reach b, double amount) {
+        return Reach { a.low + amount * (b.low - a.low), a.high + amount * (b.high - a.high) };
+    };
+
+    const auto freeReach = around (position.getCurrentValue(), freeDepthMs * samplesPerMs, lfoDepth, envDepth);
+    const auto note = around (cycles.getCurrentValue() * periodSamples, noteDepthCycles * periodSamples, lfoDepth, envDepth);
+
+    Reaches reaches;
+    reaches.position = blend (freeReach, note, noteAmount.getCurrentValue());
+
+    const double own = inject.getCurrentValue();
+    const auto base = blend ({ own, own }, reaches.position, linkAmount.getCurrentValue());
+    const auto modulation = around (0.0, injectDepthMs * samplesPerMs, injectLfoDepth, injectEnvDepth);
+    reaches.inject = { base.low + modulation.low, base.high + modulation.high };
+    return reaches;
+}

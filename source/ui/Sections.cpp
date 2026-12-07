@@ -78,13 +78,24 @@ namespace ui
     }
 
     //==============================================================================
-    ScopeStrip::ScopeStrip (ScopeFeed& feed)
-        : view (feed),
+    ScopeStrip::ScopeStrip (ScopeFeed& feed, juce::ValueTree& state)
+        : pluginState (state),
+          view (feed),
           expandButton ("Large scope", glyphs::expand)
     {
-        modeBox.addItem ("Live", 1);
-        modeBox.setSelectedId (1, juce::dontSendNotification);
-        modeBox.setTooltip ("What the scope shows. Live: the input around the fit, and where each slot reads and lands.");
+        modeBox.addItemList (editorState::scopeModeNames, 1);
+        modeBox.setTooltip ("What the scope shows. Live: the input around the fit, and where each slot reads and lands. "
+                            "Response: the level of the slots over frequency, from the settings. "
+                            "Step: how the fit follows a still step.");
+        modeBox.onChange = [this] {
+            const auto index = modeBox.getSelectedItemIndex();
+
+            if (index < 0)
+                return;
+
+            view.getFeed().setMode ((ScopeMode) index);
+            editorState::get (pluginState).setProperty (editorState::scopeMode, editorState::scopeModeNames[index], nullptr);
+        };
 
         expandButton.setClickingTogglesState (true);
         expandButton.setTooltip ("Opens a large scope over the Modulation section.");
@@ -98,6 +109,15 @@ namespace ui
         addAndMakeVisible (view);
         addAndMakeVisible (modeBox);
         addAndMakeVisible (expandButton);
+
+        refresh();
+    }
+
+    void ScopeStrip::refresh()
+    {
+        const auto index = editorState::getScopeModeIndex (pluginState);
+        modeBox.setSelectedItemIndex (index, juce::dontSendNotification);
+        view.getFeed().setMode ((ScopeMode) index);
     }
 
     void ScopeStrip::resized()
@@ -130,7 +150,7 @@ namespace ui
         };
 
         rateBox.addItemList (editorState::scopeRateNames, 1);
-        rateBox.setTooltip ("How often the scope redraws: once, 5, 15 or 30 times per second.");
+        rateBox.setTooltip ("How often the Live input redraws: once, 5, 15 or 30 times per second. The slot markers always move 30 times per second.");
         rateBox.onChange = [this] {
             const auto index = rateBox.getSelectedItemIndex();
 
@@ -189,7 +209,7 @@ namespace ui
           peakCut (processor.apvts, id::peakCutDb, "Peak Cut"),
           mix (processor.apvts, id::mix, "Mix"),
           output (processor.apvts, id::outputGainDb, "Output"),
-          strip (feed)
+          strip (feed, processor.apvts.state)
     {
         setAccent (*this, colours::foam);
         peakCut.getSlider().setTooltip ("Peak Cut: cuts the peak that the fit puts at the same frequency in every slot. It follows Degree and Window.");
@@ -287,7 +307,7 @@ namespace ui
     void ModulationSection::LfoControls::updateSync (bool isSynced)
     {
         synced = isSynced;
-        rate.setVisible (! synced);
+        rate.setVisible (!synced);
         division.setVisible (synced);
     }
 

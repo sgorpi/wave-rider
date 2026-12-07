@@ -523,19 +523,27 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
         OpenEditor open (plugin);
         auto& scope = open.editor->getPanel().getScopeSection();
 
+        auto& strip = open.editor->getPanel().getGlobalSection().getScopeStrip();
+
         CHECK (scope.getScopeView().getRateHz() == ui::editorState::defaultScopeRateHz);
         CHECK_FALSE (scope.getFreezeButton().getToggleState());
+        CHECK (strip.getModeBox().getText() == "Live");
+        CHECK (scope.getScopeView().getFeed().getMode() == ui::ScopeMode::live);
 
         open.editor->setSize (960, 488);
         scope.getFreezeButton().triggerClick();
         REQUIRE (scope.getRateBox().getItemText (0) == "Very slow");
         scope.getRateBox().setSelectedItemIndex (0, juce::sendNotificationSync);
+        REQUIRE (strip.getModeBox().getItemText (2) == "Step");
+        strip.getModeBox().setSelectedItemIndex (2, juce::sendNotificationSync);
         open.plugin.randomiser.setSettings ({ 40.0f, Randomiser::Settings::defaultGroups(), std::bitset<4> ("0011") });
         settle();
 
         CHECK (scope.getScopeView().isFrozen());
         CHECK (scope.getScopeView().getRateHz() == 1);
         CHECK ((int) ui::editorState::get (plugin.apvts.state).getProperty (ui::editorState::scopeRateHz) == 1);
+        CHECK (scope.getScopeView().getFeed().getMode() == ui::ScopeMode::step);
+        CHECK (ui::editorState::get (plugin.apvts.state).getProperty (ui::editorState::scopeMode).toString() == "Step");
         data = stateOf (plugin);
     }
 
@@ -549,6 +557,8 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
         CHECK (scope.getScopeView().isFrozen());
         CHECK (scope.getRateBox().getSelectedItemIndex() == 0);
         CHECK (scope.getScopeView().getRateHz() == 1);
+        CHECK (open.editor->getPanel().getGlobalSection().getScopeStrip().getModeBox().getText() == "Step");
+        CHECK (scope.getScopeView().getFeed().getMode() == ui::ScopeMode::step);
         CHECK (open.editor->getPanel().getRandomControls().getAmountSlider().getValue() == 40.0);
         CHECK_FALSE (open.editor->getPanel().getRandomControls().getSlotToggle (4).getToggleState());
     };
@@ -561,6 +571,24 @@ TEST_CASE ("Editor settings survive closing the editor and reloading the session
         restored.setStateInformation (data.getData(), (int) data.getSize());
         checkRestored (restored);
     }
+}
+
+TEST_CASE ("The scope mode follows a state load while the editor is open", "[editor][scope]")
+{
+    PluginProcessor other;
+    ui::editorState::get (other.apvts.state).setProperty (ui::editorState::scopeMode, "Response", nullptr);
+    const auto data = stateOf (other);
+
+    PluginProcessor plugin;
+    OpenEditor open (plugin);
+    auto& strip = open.editor->getPanel().getGlobalSection().getScopeStrip();
+    REQUIRE (strip.getModeBox().getText() == "Live");
+
+    plugin.setStateInformation (data.getData(), (int) data.getSize());
+    settle();
+
+    CHECK (strip.getModeBox().getText() == "Response");
+    CHECK (strip.getScopeView().getFeed().getMode() == ui::ScopeMode::response);
 }
 
 TEST_CASE ("A size saved with another aspect ratio keeps its width", "[editor]")
@@ -775,6 +803,7 @@ TEST_CASE ("The scope draws what the processor publishes", "[editor][scope]")
 //   WAVE_RIDER_SCREENSHOT=/path/to/file.png ./build/Tests "[.layoutshot]"
 // WAVE_RIDER_SCREENSHOT_OVERLAY=saveas, rename or replace opens that preset overlay;
 // scope opens the large scope, random the randomiser options.
+// WAVE_RIDER_SCREENSHOT_SCOPE_MODE=Live, Response or Step picks the scope's mode.
 TEST_CASE ("Editor layout screenshot", "[.layoutshot]")
 {
     const auto path = juce::SystemStats::getEnvironmentVariable ("WAVE_RIDER_SCREENSHOT", {});
@@ -799,6 +828,9 @@ TEST_CASE ("Editor layout screenshot", "[.layoutshot]")
     juce::AudioBuffer<float> buffer (2, 512);
     juce::MidiBuffer midi;
     juce::Random random (1);
+
+    if (const auto mode = ui::editorState::scopeModeNames.indexOf (juce::SystemStats::getEnvironmentVariable ("WAVE_RIDER_SCREENSHOT_SCOPE_MODE", {})); mode >= 0)
+        open.editor->getPanel().getGlobalSection().getScopeStrip().getModeBox().setSelectedItemIndex (mode, juce::sendNotificationSync);
 
     for (int b = 0; b < 40; ++b)
     {

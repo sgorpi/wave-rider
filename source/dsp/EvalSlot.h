@@ -129,6 +129,24 @@ public:
     /** Advances the smoothers by one sample and applies the modulation. */
     Frame advance (const ModSources::Values& mod) noexcept;
 
+    /** How far the modulation can move the read and the inject position,
+        in samples, from the current (smoothed) settings rather than the
+        sources' values: each LFO adds ± its depth, each envelope its depth
+        times 0 .. 1. With Link the inject reach starts from the position's.
+        The inject reach is not limited here. For the scope's time axis, so
+        it does not move with the modulation. */
+    struct Reach
+    {
+        double low = 0.0, high = 0.0;
+    };
+
+    struct Reaches
+    {
+        Reach position, inject;
+    };
+
+    Reaches getReach (double periodSamples) const noexcept;
+
     /** The unscaled, unlimited value of the fit for this frame, crossfading
         between two degrees (degreeMix 0 = degreeFrom, 1 = degreeTo). May be
         non-finite if the fit is; the caller checks. */

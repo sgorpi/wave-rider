@@ -603,21 +603,38 @@ void PluginProcessor::advanceScope() noexcept
             ++scopeCaptureCount;
 
             capture.at = scopeSampleCount;
+            auto& moment = capture.moment;
 
             const auto& fit = fits[0].getActiveFit();
-            fit.getNormalisedCoefficients (capture.coefficients);
-            capture.windowSamples = fit.getWindowSamples();
-            capture.degree = degreeTo;
-            capture.lookbackSamples = lookbackSamples;
+            fit.getNormalisedCoefficients (moment.coefficients);
+            moment.windowSamples = fit.getWindowSamples();
+            moment.degree = degreeTo;
+            moment.lookbackSamples = lookbackSamples;
+
+            const auto lowest = -(double) lookbackSamples;
+            const auto period = modSources.getValues().periodSamples;
 
             for (size_t n = 0; n < frames.size(); ++n)
             {
                 const auto& frame = frames[n];
-                auto& slot = capture.slots[n];
+                auto& slot = moment.slots[n];
                 slot.on = ! juce::exactlyEqual (frame.gain, 0.0f);
                 slot.positionSamples = frame.positionSamples;
-                slot.injectSamples = juce::jlimit (-(double) lookbackSamples, maxInjectSamples, frame.injectSamples);
+                slot.injectSamples = juce::jlimit (lowest, maxInjectSamples, frame.injectSamples);
+                slot.gain = (double) frame.gain * (double) frame.levelMod * frame.tame;
+
+                const auto reach = slots[n].getReach (period);
+                slot.reachLow = reach.position.low;
+                slot.reachHigh = reach.position.high;
+                slot.injectReachLow = juce::jlimit (lowest, maxInjectSamples, reach.inject.low);
+                slot.injectReachHigh = juce::jlimit (lowest, maxInjectSamples, reach.inject.high);
             }
+
+            moment.preFilterHz = juce::jmin (filterCutoffInUse, maxFilterHz);
+            moment.preFilterAmount = preFilterAmount (filterCutoffInUse);
+            moment.peakCutFrequency = peakCut.getFrequency();
+            moment.peakCutQ = peakCut.getQ();
+            moment.peakCutDb = peakCut.getCutDb();
         }
     }
 
@@ -641,11 +658,7 @@ void PluginProcessor::advanceScope() noexcept
     snapshot.numSamples = scopeHistoryLength;
     snapshot.futureSamples = (int) (scopeSampleCount - capture.at);
 
-    snapshot.coefficients = capture.coefficients;
-    snapshot.windowSamples = capture.windowSamples;
-    snapshot.degree = capture.degree;
-    snapshot.lookbackSamples = capture.lookbackSamples;
-    snapshot.slots = capture.slots;
+    static_cast<ScopeMoment&> (snapshot) = capture.moment;
     snapshot.sampleRate = currentSampleRate;
 
     scopeExchange.publish();
