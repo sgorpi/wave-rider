@@ -33,11 +33,15 @@ namespace ui
     };
 
     /** The small scope under the global knobs, with the scope's mode and a
-        button that opens the large view. */
+        button that opens the large view. The mode is shared with the large
+        view and saved in the plugin state. */
     class ScopeStrip : public juce::Component
     {
     public:
-        explicit ScopeStrip (ScopeFeed& feed);
+        ScopeStrip (ScopeFeed& feed, juce::ValueTree& pluginState);
+
+        /** Reads the mode from the state again, e.g. after a state load. */
+        void refresh();
 
         void resized() override;
 
@@ -49,6 +53,7 @@ namespace ui
         std::function<void (bool)> onExpand;
 
     private:
+        juce::ValueTree& pluginState;
         ScopeView view;
         juce::ComboBox modeBox;
         GlyphButton expandButton;

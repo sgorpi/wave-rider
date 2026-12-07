@@ -199,6 +199,38 @@ double PolyFit::evaluateNormalised (std::span<const double, numCoefficients> coe
     return q1;
 }
 
+void PolyFit::orthonormalBasis (int windowSamples, double x, std::span<double, numCoefficients> destination) noexcept
+{
+    const int w = std::max (1, windowSamples);
+    const double windowSquared = (double) w * (double) w;
+    const double xc = x - (w - 1) / 2.0;
+
+    const auto deltaAt = [windowSquared] (int i) {
+        const double iSquared = (double) i * i;
+        return iSquared * (windowSquared - iSquared) / (16.0 * iSquared - 4.0);
+    };
+
+    // As in configure(): p[0] = 1, p[1] = xc, p[i] = xc p[i-1] - delta[i-1] p[i-2],
+    // and |p[i]|² = |p[i-1]|² delta[i] with |p[0]|² = W.
+    double older = 0.0, current = 1.0, norm = w;
+    destination[0] = 1.0 / std::sqrt (norm);
+
+    for (int i = 1; i < numCoefficients; ++i)
+    {
+        if (i >= w)
+        {
+            destination[(size_t) i] = 0.0;
+            continue;
+        }
+
+        const double next = i == 1 ? xc : xc * current - deltaAt (i - 1) * older;
+        older = current;
+        current = next;
+        norm *= deltaAt (i);
+        destination[(size_t) i] = current / std::sqrt (norm);
+    }
+}
+
 bool PolyFit::isFinite() const noexcept
 {
     // A non-finite sample reaches alpha[0] in the same update and stays there.

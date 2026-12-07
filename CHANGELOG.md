@@ -16,14 +16,18 @@ Added:
 - Envelope curves (`envCurve`, `env2Curve`): positive segments start fast and end slow, negative ones start slow. 0 is linear, as before.
 - Slot level modulation: `slotNLevelLfo2Depth` and `slotNLevelEnv2Depth` turn a slot's level down with LFO 2 or envelope 2. Tremolo, a morph between two slots at +100 % and −100 %, or a slot that opens or ducks with each note. They never raise the level. A positive Env 2 level depth keeps the slot silent until a note arrives.
 - A light next to NOTE flashes on every MIDI note that arrives.
+- Scope views: **Response** shows the frequency response of the slots at their current positions (the sum with the Pre-filter and Peak Cut, and each slot alone), and **Step** shows how the fit follows a still step. The menu on the scope strip picks the view, for the strip and the large scope; the choice is saved with the session.
 - In Live, Logic and FL Studio, the editor shows the steps to send MIDI notes to Wave Rider the first time it opens. "Got it" hides them for good on that computer.
 
 Changed:
 - **The AU is now a MIDI-controlled effect** (type `aumf` instead of `aufx`), so Logic can send it notes: load it in an instrument slot and feed the audio through the side-chain. Logic projects that used the 0.1.0 AU do not find it again; load it anew.
 - **New editor layout**, smaller (1200 × 610) and on one page. The slots are rows of one matrix, so each control lines up across the slots, with the modulation depths as smaller knobs. Link is the chain between READ and INJECT. The randomiser's options open from ▾ (or a right click on Randomise) in a panel inside the editor. The scope sits under the global knobs and opens large over the modulation section. The editor scales from 75 % to 200 %; a saved size keeps its width.
 
+- Scope: the time axis follows how far the slots' modulation can reach, in 1-2-5 steps, so it stands still while an LFO sweeps; it shrinks only after 2 s. The slot markers move 30 times per second in every view; Rate sets only how often the Live wave redraws, and its default is now Slow (5 per second).
+
 Fixed:
 - Fast changes of the Pre-filter no longer click in slots that read far beyond the window at a high degree. The cutoff now glides without corners, the filter follows it every sample, and the 18–20 kHz fade is an S-curve. The Pre-filter sounds the same when it is not moving.
+- The scope's "window" label was drawn nearly invisible.
 
 Docs:
 - README: how to send MIDI notes to Wave Rider in Ableton Live, Logic Pro and FL Studio.

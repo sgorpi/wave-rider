@@ -388,11 +388,7 @@ private:
     struct ScopeCapture
     {
         juce::int64 at = 0; // scopeSampleCount of the fit's newest sample
-        std::array<double, PolyFit::numCoefficients> coefficients {};
-        int windowSamples = 1;
-        int degree = 0;
-        int lookbackSamples = 0;
-        std::array<ScopeSnapshot::Slot, ScopeSnapshot::numSlots> slots {};
+        ScopeMoment moment;
     };
 
     std::array<ScopeCapture, 4> scopeCaptures {}; // a FIFO; scopeFutureSeconds holds at most two

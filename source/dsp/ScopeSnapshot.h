@@ -10,23 +10,12 @@
 #include <array>
 #include <atomic>
 
-/*  What the scope draws: one channel's input around the fit, the fit
-    itself, and the four slots' read and inject positions.
-
-    The fit and the slots are those of one moment; the input runs on past
-    that moment by futureSamples, so the scope can show the audio that came
-    after the fit next to where the slots' values land.
-
-    Everything is a fixed-size array, so filling a snapshot never allocates
-    and the editor can hold one by value. See docs/architecture.md,
-    "Scope data".
+/*  What the scope needs from one moment: the fit, the four slots and the
+    filters on the wet path. The audio thread takes these at a sample and
+    holds them until the input after that sample has come in.
 */
-struct ScopeSnapshot
+struct ScopeMoment
 {
-    /** Number of input samples kept: 150 ms at 192 kHz (100 ms before the
-        fit's newest sample, 50 ms after it). At higher rates the scope
-        shows less time. */
-    static constexpr int capacity = 28800;
     static constexpr int numSlots = 4;
 
     struct Slot
@@ -34,7 +23,53 @@ struct ScopeSnapshot
         bool on = false; // audible: switched on and above the silent level
         double positionSamples = 0.0; // read position, relative to the fit's newest sample
         double injectSamples = 0.0; // where the value lands, already limited to -lookback .. max
+
+        /** The slot's gain on the fit's value: Level, polarity, the on fade,
+            the level modulation and Tame. The Ceiling is left out. */
+        double gain = 0.0;
+
+        /** How far the modulation can move the read and inject positions,
+            from the settings, not the sources' current values (see
+            EvalSlot::getReach). The inject reach is limited like
+            injectSamples. */
+        double reachLow = 0.0, reachHigh = 0.0;
+        double injectReachLow = 0.0, injectReachHigh = 0.0;
     };
+
+    std::array<double, PolyFit::numCoefficients> coefficients {};
+    int windowSamples = 1;
+    int degree = 0;
+    int lookbackSamples = 0;
+    std::array<Slot, numSlots> slots {};
+
+    // The pre-filter: its cutoff in Hz and how much of its output the fit
+    // gets (0 = out of the path).
+    double preFilterHz = 20000.0;
+    double preFilterAmount = 0.0;
+
+    // Peak cut's bell: frequency in cycles per sample, Q, and the cut in dB.
+    double peakCutFrequency = 0.01;
+    double peakCutQ = 1.0;
+    double peakCutDb = 0.0;
+};
+
+/*  What the scope draws: one moment (the fit, the slots, the filters) and
+    one channel's input around it.
+
+    The input runs on past that moment by futureSamples, so the scope can
+    show the audio that came after the fit next to where the slots' values
+    land.
+
+    Everything is a fixed-size array, so filling a snapshot never allocates
+    and the editor can hold one by value. See docs/architecture.md,
+    "Scope data".
+*/
+struct ScopeSnapshot : ScopeMoment
+{
+    /** Number of input samples kept: 150 ms at 192 kHz (100 ms before the
+        fit's newest sample, 50 ms after it). At higher rates the scope
+        shows less time. */
+    static constexpr int capacity = 28800;
 
     /** Pre-filtered input samples, oldest first. The fit's newest sample is
         futureSamples before the last one. */
@@ -43,11 +78,6 @@ struct ScopeSnapshot
     int futureSamples = 0;
 
     double sampleRate = 48000.0;
-    std::array<double, PolyFit::numCoefficients> coefficients {};
-    int windowSamples = 1;
-    int degree = 0;
-    int lookbackSamples = 0;
-    std::array<Slot, numSlots> slots {};
 
     /** The fit at `position` samples from its newest sample, as a slot with
         that position reads it. */
@@ -78,7 +108,7 @@ struct ScopeSnapshot
 template <typename T>
 class LatestValueExchange
 {
-public:
+  public:
     /** Writer: the buffer to fill, then publish(). */
     T& getWriteBuffer() noexcept { return buffers[(size_t) back]; }
 
@@ -102,7 +132,7 @@ public:
     /** Reader: the value of the last successful fetch(). */
     const T& getReadBuffer() const noexcept { return buffers[(size_t) front]; }
 
-private:
+  private:
     static constexpr int indexMask = 3;
     static constexpr int freshBit = 4;
 

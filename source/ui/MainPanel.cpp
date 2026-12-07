@@ -86,6 +86,7 @@ namespace ui
     void MainPanel::refreshFromState()
     {
         scope.refresh();
+        global.getScopeStrip().refresh();
         global.getRandomControls().refresh();
     }
 

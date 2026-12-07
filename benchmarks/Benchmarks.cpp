@@ -1,8 +1,10 @@
-/*  Wave Rider — benchmarks for start-up and block processing
+/*  Wave Rider — benchmarks for start-up, block processing and the scope's response
     Copyright (C) 2026 Hedde Bosman
     Based on the Pamplejuce template, Copyright (c) 2022 Sudara Williams (MIT).
     SPDX-License-Identifier: GPL-3.0-or-later
 */
+
+#include <dsp/WetResponse.h>
 
 TEST_CASE ("Boot performance")
 {
@@ -81,5 +83,35 @@ TEST_CASE ("Processing performance")
                 buffer.setSample (ch, i, random.nextFloat() - 0.5f);
 
         meter.measure ([&] { plugin.processBlock (buffer, midi); });
+    };
+}
+
+TEST_CASE ("Scope response performance")
+{
+    // The Response view rebuilds its basis when the window changes, and
+    // computes the curves on every frame.
+    ScopeMoment moment;
+    moment.degree = 8;
+
+    for (size_t n = 0; n < moment.slots.size(); ++n)
+        moment.slots[n] = { true, 20.0 * (double) n, 10.0 * (double) n, 1.0, 0.0, 40.0, 0.0, 40.0 };
+
+    for (const auto window : { 2400, 9600 }) // 50 ms at 48 and 192 kHz
+    {
+        BENCHMARK_ADVANCED ("WetResponse::prepare, window " + std::to_string (window)) (Catch::Benchmark::Chronometer meter)
+        {
+            std::vector<WetResponse> responses ((size_t) meter.runs());
+            meter.measure ([&] (int i) { responses[(size_t) i].prepare (192000.0, window); });
+        };
+    }
+
+    WetResponse response;
+    response.prepare (48000.0, 2400);
+    moment.windowSamples = 2400;
+
+    BENCHMARK ("WetResponse::compute, four slots, degree 8")
+    {
+        response.compute (moment);
+        return response.getHighestDb();
     };
 }
