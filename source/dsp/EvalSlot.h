@@ -251,12 +251,12 @@ public:
     static float scale (double value, const Frame& frame) noexcept
     {
         // Exact while Tame is off: tame is then 1.
-        const double compensated = value * frame.tame;
-        auto shaped = hardCeiling (compensated, frame.ceiling);
+        const double tamed = value * frame.tame;
+        auto shaped = hardCeiling (tamed, frame.ceiling);
 
         // Only while Log is on or fading, so that Hard is exactly the clamp.
         if (frame.logAmount > 0.0)
-            shaped += frame.logAmount * (logCeiling (compensated, frame.ceiling) - shaped);
+            shaped += frame.logAmount * (logCeiling (tamed, frame.ceiling) - shaped);
 
         // Exact while the level modulation is off: levelMod is then 1.
         return (float) juce::jlimit (-valueLimit, valueLimit, shaped) * frame.gain * frame.levelMod;

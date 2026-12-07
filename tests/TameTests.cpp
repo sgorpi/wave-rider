@@ -1,4 +1,4 @@
-/*  Wave Rider — tests for the per-slot level compensation
+/*  Wave Rider — tests for Tame, the per-slot cut outside the window
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -97,7 +97,7 @@ namespace
     /** The full noise law with no knee: sqrt (N (0) / N (p)). */
     constexpr Curve fullLaw { 1.0, 0.0 };
 
-    double compensation (const FitPair& fit, double positionSamples, int degree, Curve curve = {})
+    double tame (const FitPair& fit, double positionSamples, int degree, Curve curve = {})
     {
         return fit.crossfaded ([&] (const RefreshingFit& f) { return EvalSlot::tameCurve (f, positionSamples, degree, curve.strength, curve.knee); });
     }
@@ -155,7 +155,7 @@ TEST_CASE ("Tame only attenuates, and is exactly 1 where it does nothing", "[tam
     SECTION ("inside the window, from the oldest to the newest sample")
     {
         for (const auto p : { -95.0, -48.0, -10.5, -1.0, 0.0 })
-            CHECK (compensation (fit, p, degree) == 1.0);
+            CHECK (tame (fit, p, degree) == 1.0);
     }
 
     SECTION ("outside the window, on both sides")
@@ -168,7 +168,7 @@ TEST_CASE ("Tame only attenuates, and is exactly 1 where it does nothing", "[tam
             {
                 const auto p = oldest ? -95.0 - distance : distance;
                 CAPTURE (p);
-                const auto g = compensation (fit, p, degree);
+                const auto g = tame (fit, p, degree);
 
                 if (degree == 0)
                 {
@@ -189,7 +189,7 @@ TEST_CASE ("Tame only attenuates, and is exactly 1 where it does nothing", "[tam
     SECTION ("strength 0 does nothing")
     {
         for (const auto p : { -500.0, 1.0, 1200.0 })
-            CHECK (compensation (fit, p, degree, { 0.0, 0.25 }) == 1.0);
+            CHECK (tame (fit, p, degree, { 0.0, 0.25 }) == 1.0);
     }
 }
 
@@ -203,7 +203,7 @@ TEST_CASE ("Tame is the same distance before and after the window", "[tame]")
     for (const auto distance : { 0.5, 3.0, 0.4 * window, 1.0 * window, 3.0 * window })
     {
         CAPTURE (distance);
-        CHECK (compensation (fit, -(window - 1.0) - distance, degree) == Approx (compensation (fit, distance, degree)).epsilon (1.0e-9));
+        CHECK (tame (fit, -(window - 1.0) - distance, degree) == Approx (tame (fit, distance, degree)).epsilon (1.0e-9));
     }
 }
 
@@ -220,12 +220,12 @@ TEST_CASE ("Tame strength is a fraction of the noise law in dB", "[tame]")
         // The full law with no knee is sqrt (N (0) / N (p)).
         const auto& active = fit.getActiveFit();
         const auto law = std::sqrt (active.noisePower (95.0, degree) / active.noisePower (95.0 + p, degree));
-        CHECK (compensation (fit, p, degree, fullLaw) == Approx (law).epsilon (1.0e-6));
+        CHECK (tame (fit, p, degree, fullLaw) == Approx (law).epsilon (1.0e-6));
 
         for (const auto strength : { 0.25, 0.5, 0.75 })
         {
             CAPTURE (strength);
-            CHECK (toDb (compensation (fit, p, degree, { strength, 0.0 })) == Approx (strength * toDb (law)).epsilon (1.0e-6));
+            CHECK (toDb (tame (fit, p, degree, { strength, 0.0 })) == Approx (strength * toDb (law)).epsilon (1.0e-6));
         }
     }
 }
@@ -242,15 +242,15 @@ TEST_CASE ("The knee makes the cut start with zero slope", "[tame]")
     for (const auto p : { 0.1, -95.1 })
     {
         CAPTURE (p);
-        const auto hard = toDb (compensation (fit, p, degree, noKnee));
-        const auto soft = toDb (compensation (fit, p, degree, knee));
+        const auto hard = toDb (tame (fit, p, degree, noKnee));
+        const auto soft = toDb (tame (fit, p, degree, knee));
         CHECK (hard < 0.0);
         CHECK (soft > 0.01 * hard);
     }
 
     // Far out the knee shifts the law by about its width: the cut is a bit smaller.
-    const auto farHard = toDb (compensation (fit, 288.0, degree, noKnee));
-    const auto farSoft = toDb (compensation (fit, 288.0, degree, knee));
+    const auto farHard = toDb (tame (fit, 288.0, degree, noKnee));
+    const auto farSoft = toDb (tame (fit, 288.0, degree, knee));
     CHECK (farSoft > farHard);
     CHECK (farSoft < 0.9 * farHard);
 }
@@ -270,12 +270,12 @@ TEST_CASE ("Tame changes smoothly with the position", "[tame]")
 
     for (const auto& settings : { fullLaw, Curve {} })
     {
-        double previous = compensation (fit, -1200.0, degree, settings);
+        double previous = tame (fit, -1200.0, degree, settings);
         double worst = 0.0;
 
         for (double p = -1200.0 + step; p < 1200.0; p += step)
         {
-            const auto g = compensation (fit, p, degree, settings);
+            const auto g = tame (fit, p, degree, settings);
             worst = std::max (worst, std::abs (g - previous));
             previous = g;
         }
@@ -313,8 +313,8 @@ TEST_CASE ("With the full law, white noise outside the window is as loud as at t
     for (size_t n = 0; n < positions.size(); ++n)
     {
         CAPTURE (positions[n]);
-        const auto compensatedDb = 10.0 * std::log10 (sums[n] / atZero) + toDb (compensation (fit, positions[n], degree, fullLaw));
-        CHECK (compensatedDb == Approx (0.0).margin (0.5));
+        const auto tamedDb = 10.0 * std::log10 (sums[n] / atZero) + toDb (tame (fit, positions[n], degree, fullLaw));
+        CHECK (tamedDb == Approx (0.0).margin (0.5));
     }
 }
 
@@ -324,7 +324,7 @@ TEST_CASE ("Tame follows the base position, not the modulation", "[tame]")
 
     auto frame = frameAt (10.0);
     frame.basePositionSamples = 288.0;
-    CHECK (EvalSlot::tameGain (fit, frame, 3, 3, 1.0) == Approx (compensation (fit, 288.0, 3)).epsilon (1.0e-12));
+    CHECK (EvalSlot::tameGain (fit, frame, 3, 3, 1.0) == Approx (tame (fit, 288.0, 3)).epsilon (1.0e-12));
 
     frame.basePositionSamples = -20.0;
     frame.positionSamples = 600.0;
