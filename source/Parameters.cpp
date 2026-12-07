@@ -227,7 +227,7 @@ namespace params
             group->addChild (makeFloat (id::totalDriveDb, "Total Drive", linearRange (0.0f, 36.0f), 0.0f, "dB", 1));
             group->addChild (makeChoice (id::totalGritType, "Total Grit Type", grit, 0));
             group->addChild (makeFloat (id::totalGrit, "Total Grit", linearRange (0.0f, 100.0f), 0.0f, "%", 1));
-            group->addChild (makeBool (id::hardClipOn, "Hard Clip", false));
+            group->addChild (makeBool (id::hardClipOn, "Hard Clip", true));
             group->addChild (makeFloat (id::hardClipDb, "Clip Level", linearRange (-24.0f, 0.0f), 0.0f, "dBFS", 1));
             group->addChild (makeFloat (id::outputGainDb, "Output", linearRange (-24.0f, 24.0f), 0.0f, "dB", 1));
             group->addChild (makeBool (id::bypass, "Bypass", false));

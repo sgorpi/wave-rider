@@ -161,7 +161,7 @@ TEST_CASE ("Global parameters have the documented type, range and default", "[pa
 
     checkBool (plugin, "lfo1Sync", false);
     checkBool (plugin, "lfo2Sync", false);
-    checkBool (plugin, "hardClipOn", false);
+    checkBool (plugin, "hardClipOn", true);
     checkBool (plugin, "bypass", false);
 
     checkChoice (plugin, "lookback", 3, "0 ms");

@@ -23,6 +23,7 @@ Changed:
 - **The AU is now a MIDI-controlled effect** (type `aumf` instead of `aufx`), so Logic can send it notes: load it in an instrument slot and feed the audio through the side-chain. Logic projects that used the 0.1.0 AU do not find it again; load it anew.
 - **New editor layout**, smaller (1200 × 610) and on one page. The slots are rows of one matrix, so each control lines up across the slots, with the modulation depths as smaller knobs. Link is the chain between READ and INJECT. The randomiser's options open from ▾ (or a right click on Randomise) in a panel inside the editor. The scope sits under the global knobs and opens large over the modulation section. The editor scales from 75 % to 200 %; a saved size keeps its width.
 
+- **Hard Clip is on by default** (at 0 dBFS), and on in every factory preset. Sessions keep their own setting; a new instance clips anything above full scale.
 - Scope: the time axis follows how far the slots' modulation can reach, in 1-2-5 steps, so it stands still while an LFO sweeps; it shrinks only after 2 s. The slot markers move 30 times per second in every view; Rate sets only how often the Live wave redraws: every 2 seconds, or 1, 5 or 30 times per second. The default is Slow, once per second.
 
 Fixed:
