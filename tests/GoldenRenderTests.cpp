@@ -3,6 +3,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+#include "helpers/ManualClock.h"
 #include "helpers/ParameterHelpers.h"
 
 #include <PluginProcessor.h>
@@ -37,10 +38,10 @@ namespace
 
     void loadPreset (PluginProcessor& plugin, const presets::Identity& identity)
     {
-        REQUIRE (plugin.loadPreset (identity));
+        REQUIRE (plugin.currentPreset.load (identity));
     }
 
-    void serviceLoad (PluginProcessor& plugin) { plugin.servicePresetLoad(); }
+    void serviceLoad (PluginProcessor& plugin) { plugin.currentPreset.service(); }
 
     //==============================================================================
     /** Seeded noise plus a log sine sweep, 30 Hz to 12 kHz over 2 s and
@@ -254,7 +255,8 @@ namespace
 
         // Preset loads while playing: the dip, with the load serviced between blocks.
         list.push_back ({ "preset-load", [] (int blockSize) {
-                             PluginProcessor plugin;
+                             ManualClock clock; // the load never times out
+                             PluginProcessor plugin { clock };
                              const auto& factory = plugin.presetLibrary.getFactoryPresets();
                              REQUIRE (factory.size() >= 3);
                              loadPreset (plugin, factory[0].identity);

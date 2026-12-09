@@ -411,10 +411,10 @@ What presets do, the file format, the folders and the session keys are in preset
   - Factory presets come from the `FactoryPresets` binary data.
   - User presets come from a scan of `Presets/`, done on demand.
   - It offers the ordered list (presets.md, "Order"), next and previous, Save, Save As, Rename, Delete to trash, Import with "Name (2)", Export, and `lastAuthor` in `settings.xml`.
-  - It never touches parameters. It reads and writes preset XML; the processor parses it (`presets::parse` with `getPresetParameters()`) and builds it (`createPresetXml`).
+  - It never touches parameters. It reads and writes preset XML; `CurrentPreset` parses it (`presets::parse` with `getParameters()`) and builds it (`createXml`).
   - Moving to the trash goes through a replaceable `moveToTrash` function, so the tests don't fill the real trash.
-- **The processor** owns the load transition, the modified flag, and the current preset's identity (name, source, path). It writes them to and reads them from the `Preset` child in `getStateInformation` and `setStateInformation`.
-- **`ui/PresetBar.{h,cpp}`** is the row at the top of the Global section. **`ui/PresetDialogs.{h,cpp}`** holds the Save As, Rename and confirm overlays, which are children of `MainPanel` and cover all of it. `MainPanel` keeps them as a stack (`ui::OverlayHost`), so a confirm can sit on top of the dialog that asked for it. File choosers use `launchAsync`; a modal loop is not allowed in a plugin.
+- **`presets/CurrentPreset.{h,cpp}`** owns the current preset's identity (name, source, path), the modified flag and the load transition. The processor owns it (`currentPreset`) and passes it the APVTS and the library. Each preset action of the UI is one call: load, step, Save, Save As, Rename, Delete, Export. It also gives the identity the preset row shows (`getShownIdentity`): the preset being loaded while a load waits for the dip. The processor's `getStateInformation` and `setStateInformation` call its `writeState` and `restoreState` for the `Preset` child. After a load or a restore it calls `onValuesReplaced` on the message thread; the processor clears the Randomiser's undo there. Timing goes through `presets::Clock` (`presets/Clock.h`): `SystemClock` in the plugin, a clock the tests advance by hand.
+- **`ui/PresetBar.{h,cpp}`** is the row at the top of the Global section. It calls `CurrentPreset` for the actions, and asks the library only the dialogs' questions (can Save overwrite, would a name replace a file, the last author, the subfolders). **`ui/PresetDialogs.{h,cpp}`** holds the Save As, Rename and confirm overlays, which are children of `MainPanel` and cover all of it. `MainPanel` keeps them as a stack (`ui::OverlayHost`), so a confirm can sit on top of the dialog that asked for it. File choosers use `launchAsync`; a modal loop is not allowed in a plugin.
 
 ### Folders
 
@@ -424,11 +424,11 @@ If the root can't be created or written, the library reports it as unavailable, 
 
 ### Modified flag
 
-- `std::atomic<bool> presetModified` is the truth, and the editor polls it in its existing timer.
-- The processor listens to every parameter except `bypass`.
+- An `std::atomic<bool>` in `CurrentPreset` is the truth, and the editor polls it in its existing timer.
+- `CurrentPreset` listens to every parameter except `bypass`.
 - `parameterChanged` sets the flag only when the new value differs from the value the last load or save set. Those values are kept in an array of atomics, one per parameter. A host echoing back a value the preset just set therefore doesn't count.
 - Load and save rewrite that array and then clear the flag. Saving into the state reads the atomic; restoring from the state sets it.
-- Rename changes only the identity (`presetRenamed`). It doesn't save the sound, so `*` stays.
+- Rename changes only the identity. It doesn't save the sound, so `*` stays.
 
 ### Value precision
 
@@ -441,7 +441,7 @@ JUCE's range mapping works in floats and is not exact in the last bit, for prese
 
 ### Load transition (the dip)
 
-`source/presets/PresetTransition.h` is the one place for the timing: `presetFadeMs = 10` (each fade), `presetLoadTimeoutMs = 200` and `presetLoadPollMs = 5`. It also holds `presets::Transition`, the audio-side state machine.
+`source/presets/PresetTransition.h` is the one place for the timing: `presetFadeMs = 10` (each fade), `presetLoadTimeoutMs = 200` and `presetLoadPollMs = 5`. It also holds `presets::Transition`, the audio-side state machine. `CurrentPreset` owns the transition; the processor holds only its audio-thread side (`Transition::AudioSide`: `prepare`, `beginBlock`, `isIdle`, `advance`). The "audio is running" check reads the `presets::Clock`, once per block on the audio thread: one virtual call, with no allocation, lock or I/O.
 
 Audio-side states: **Idle → FadingOut → Silent → Forming → FadingIn → Idle**. The dip gain multiplies the whole output after the safety clip and before the bypass crossfade, so a bypassed plugin is never dipped. The gain ramps linearly per sample over `presetFadeMs`, as a whole-sample counter, so a fade is exactly `round (presetFadeMs × rate / 1000)` samples. The audio thread only reads and writes atomics here and never allocates.
 
@@ -453,11 +453,11 @@ The two threads share three counters and nothing else:
 
 A load that is applied without waiting (bypass, no audio, a state load) bumps *requested* and *applied* together. It never waits for silence, and a fade-out still queued before it is answered by the same snap, so the output can't be left silent with nothing to apply. The audio thread reads *applied* before *requested*. A request is only applied after it was requested, so that order never takes an applied request for one still waiting.
 
-1. **Request** (message thread, `PluginProcessor::applyPreset`). If `bypass` is on, or no block has been processed in the last `presetLoadTimeoutMs` (the audio isn't running), go straight to step 3. Otherwise keep the parsed values as the pending load, bump *requested* and start the timer.
+1. **Request** (message thread, `CurrentPreset::load`). If `bypass` is on, or no block has been processed in the last `presetLoadTimeoutMs` (the audio isn't running), go straight to step 3. Otherwise keep the parsed values as the pending load, bump *requested* and start the timer.
 2. **Fade out** (audio thread, at the start of a block). The audio thread fades out on the old settings, from wherever the gain is, then sets Silent and holds the gain at 0.
-3. **Apply** (message thread). A processor-owned `juce::Timer` at `presetLoadPollMs` calls `servicePresetLoad()`. That waits for *silentFor* to reach the pending request, or for `presetLoadTimeoutMs` since the request. It then applies the pending values with `setValueNotifyingHost` inside a change gesture per parameter, so hosts that record see one edit each. After that it:
+3. **Apply** (message thread). A `juce::Timer` in `CurrentPreset` at `presetLoadPollMs` calls `service()`. That waits for *silentFor* to reach the pending request, or for `presetLoadTimeoutMs` since the request. It then applies the pending values with `setValueNotifyingHost` inside a change gesture per parameter, so hosts that record see one edit each. After that it:
    - updates the identity and the loaded-values array, and clears the modified flag;
-   - clears the Randomiser's undo;
+   - clears the Randomiser's undo (`onValuesReplaced`);
    - raises *applied*.
 
    If a state load raised *applied* past the pending request in the meantime, the pending values are dropped: the state load is newer.
@@ -474,7 +474,7 @@ A load that is applied without waiting (bypass, no audio, a state load) bumps *r
 
 A new request during a dip replaces the pending values. If the fade-in has already started, it fades out again from the current gain. A request during Forming fades out from 0, so it goes Silent at once.
 
-**`setStateInformation`** (any thread) must apply the state before it returns, so it can't wait for a fade-out. It replaces the state and restores the identity and the flag, then bumps *requested* and *applied* together. That is a cut to silence at the next block, then Forming and a fade-in. It clears the Randomiser's undo directly on the message thread; from any other thread it goes through the processor's `AsyncUpdater`, which reports the latency as well. That is the same as `MessageManager::callAsync`, but safe when the processor is deleted first. Host state loads during playback are rare, so the cut is accepted.
+**`setStateInformation`** (any thread) must apply the state before it returns, so it can't wait for a fade-out. It replaces the state and restores the identity and the flag, then bumps *requested* and *applied* together. That is a cut to silence at the next block, then Forming and a fade-in. It clears the Randomiser's undo directly on the message thread; from any other thread it goes through an `AsyncUpdater` in `CurrentPreset`. That is the same as `MessageManager::callAsync`, but safe when the processor is deleted first. Host state loads during playback are rare, so the cut is accepted.
 
 **`prepareToPlay`** snaps everything anyway. An applied load therefore needs no Forming, and the dip is Idle afterwards. A load that is still waiting finds the dip Silent, so the timer applies it at its next tick.
 
@@ -555,6 +555,8 @@ source/
   presets/PresetFile.{h,cpp}  .wrpreset write/parse (no file system)
   presets/PresetLibrary.{h,cpp} factory + user presets, order, file operations
   presets/PresetTransition.h  the dip's timing constants and state machine
+  presets/CurrentPreset.{h,cpp} identity, modified flag, preset actions, the dip's message side
+  presets/Clock.h             the clock for the load timeout (SystemClock)
 tests/
   reference/ffal/             FFAL 1.1, unmodified; test reference only
 ```

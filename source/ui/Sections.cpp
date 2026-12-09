@@ -199,7 +199,7 @@ namespace ui
     //==============================================================================
     GlobalSection::GlobalSection (PluginProcessor& processor, OverlayHost& overlayHost, ScopeFeed& feed, juce::Component& popupParent)
         : Section ("Global"),
-          presetBar (processor, overlayHost),
+          presetBar (processor.currentPreset, processor.presetLibrary, overlayHost),
           random (processor.randomiser, popupParent),
           input (processor.apvts, id::inputGainDb, "Input"),
           preFilter (processor.apvts, id::preFilterHz, "Pre-filter"),

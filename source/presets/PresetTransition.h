@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "Clock.h"
+
 #include <juce_core/juce_core.h>
 
 #include <atomic>
@@ -43,9 +45,8 @@ namespace presets
 
     class Transition
     {
-    public:
-        enum class State
-        {
+      public:
+        enum class State {
             idle,
             fadingOut,
             silent, // waiting for the message thread to apply
@@ -54,6 +55,9 @@ namespace presets
         };
 
         using Generation = std::uint32_t;
+
+        /** `clock` must outlive the transition. */
+        explicit Transition (const Clock& clockToUse) noexcept : clock (clockToUse) {}
 
         //==============================================================================
         // Message thread (applyDirect: any thread).
@@ -77,10 +81,10 @@ namespace presets
         /** A block was processed within the timeout. */
         bool isAudioRunning() const noexcept
         {
-            if (! hasProcessed.load())
+            if (!hasProcessed.load())
                 return false;
 
-            const auto elapsed = juce::Time::getMillisecondCounter() - lastBlockMs.load();
+            const auto elapsed = clock.nowMs() - lastBlockMs.load();
             return (double) elapsed < presetLoadTimeoutMs;
         }
 
@@ -115,7 +119,7 @@ namespace presets
             parameters now; the output is silent until the sound has formed. */
         bool beginBlock() noexcept
         {
-            lastBlockMs.store (juce::Time::getMillisecondCounter());
+            lastBlockMs.store (clock.nowMs());
             hasProcessed.store (true);
 
             // Applied first, then requested: a request is only ever applied
@@ -193,12 +197,34 @@ namespace presets
 
         int getFadeSamples() const noexcept { return fadeSamples; }
 
-    private:
+        //==============================================================================
+        /** The audio thread's calls and nothing else, for the processor. */
+        class AudioSide
+        {
+          public:
+            explicit AudioSide (Transition& t) noexcept : transition (t) {}
+
+            void prepare (double sampleRate) noexcept { transition.prepare (sampleRate); }
+            bool beginBlock() noexcept { return transition.beginBlock(); }
+            bool isIdle() const noexcept { return transition.isIdle(); }
+            int getFadeSamples() const noexcept { return transition.getFadeSamples(); }
+
+            template <typename IsFormed>
+            float advance (IsFormed&& isFormed) noexcept
+            {
+                return transition.advance (std::forward<IsFormed> (isFormed));
+            }
+
+          private:
+            Transition& transition;
+        };
+
+      private:
         static void raise (std::atomic<Generation>& counter, Generation value) noexcept
         {
             auto current = counter.load();
 
-            while (current < value && ! counter.compare_exchange_weak (current, value))
+            while (current < value && !counter.compare_exchange_weak (current, value))
             {
             }
         }
@@ -208,6 +234,8 @@ namespace presets
             state = newState;
             publishedState.store ((int) newState);
         }
+
+        const Clock& clock;
 
         // Shared.
         std::atomic<Generation> requested { 0 };

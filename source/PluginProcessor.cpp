@@ -1,4 +1,4 @@
-/*  Wave Rider — the audio processor: signal chain, state and presets
+/*  Wave Rider — the audio processor: signal chain and state
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -8,10 +8,17 @@
 
 //==============================================================================
 PluginProcessor::PluginProcessor()
+    : PluginProcessor (presets::SystemClock::instance())
+{
+}
+
+PluginProcessor::PluginProcessor (const presets::Clock& clock)
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "WaveRiderState", params::createParameterLayout())
+      apvts (*this, nullptr, "WaveRiderState", params::createParameterLayout()),
+      currentPreset (apvts, presetLibrary, clock),
+      presetTransition (currentPreset.getAudioSide())
 {
     inputGainDb = apvts.getRawParameterValue (params::id::inputGainDb);
     preFilterHz = apvts.getRawParameterValue (params::id::preFilterHz);
@@ -84,17 +91,7 @@ PluginProcessor::PluginProcessor()
 
     apvts.addParameterListener (params::id::lookback, this);
 
-    presetParameters = presets::presetParameters (*this);
-    presetReference = std::make_unique<std::atomic<float>[]> (presetParameters.size());
-
-    for (size_t i = 0; i < presetParameters.size(); ++i)
-    {
-        presetWatchers.push_back (std::make_unique<PresetWatcher> (*this, i));
-        apvts.addParameterListener (presetParameters[i]->paramID, presetWatchers.back().get());
-    }
-
-    // A new instance is factory Init, unmodified.
-    resetPresetReference();
+    currentPreset.onValuesReplaced = [this] { randomiser.clearUndo(); };
 
     // Until prepareToPlay gives the real sample rate, this assumes 48 kHz.
     reportLatency();
@@ -102,12 +99,7 @@ PluginProcessor::PluginProcessor()
 
 PluginProcessor::~PluginProcessor()
 {
-    stopTimer();
     apvts.removeParameterListener (params::id::lookback, this);
-
-    for (size_t i = 0; i < presetWatchers.size(); ++i)
-        apvts.removeParameterListener (presetParameters[i]->paramID, presetWatchers[i].get());
-
     cancelPendingUpdate();
 }
 
@@ -209,9 +201,6 @@ void PluginProcessor::parameterChanged (const juce::String& parameterID, float n
 void PluginProcessor::handleAsyncUpdate()
 {
     reportLatency();
-
-    if (undoClearPending.exchange (false))
-        randomiser.clearUndo();
 }
 
 void PluginProcessor::reportLatency()
@@ -578,7 +567,7 @@ void PluginProcessor::fillScopeMoment (ScopeMoment& moment) const noexcept
     {
         const auto& frame = frames[n];
         auto& slot = moment.slots[n];
-        slot.on = ! juce::exactlyEqual (frame.gain, 0.0f);
+        slot.on = !juce::exactlyEqual (frame.gain, 0.0f);
         slot.positionSamples = frame.positionSamples;
         slot.injectSamples = juce::jlimit (lowest, maxInjectSamples, frame.injectSamples);
 
@@ -608,7 +597,7 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
         const auto cutoff = (float) preFilterCutoff.getNextValue();
         const auto filterAmount = preFilterAmount (cutoff);
 
-        if (! juce::exactlyEqual (cutoff, filterCutoffInUse))
+        if (!juce::exactlyEqual (cutoff, filterCutoffInUse))
         {
             filterCutoffInUse = cutoff;
             preFilter.setCutoffFrequency (juce::jmin (cutoff, maxFilterHz));
@@ -654,7 +643,7 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
                 // Tame depends on the window, the degree and the
                 // position, which all channels share; the samples do not matter.
                 for (auto& frame : frames)
-                    if (! juce::exactlyEqual (frame.gain, 0.0f))
+                    if (!juce::exactlyEqual (frame.gain, 0.0f))
                         frame.tame = EvalSlot::tameGain (fit, degree, frame);
 
                 scope.pushInput (fitInput);
@@ -672,7 +661,7 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
                 const auto& frame = frames[n];
                 float scaled = 0.0f;
 
-                if (! juce::exactlyEqual (frame.gain, 0.0f))
+                if (!juce::exactlyEqual (frame.gain, 0.0f))
                 {
                     const auto value = EvalSlot::read (fit, degree, frame);
 
@@ -753,9 +742,8 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
 
-    // The identity lives in the processor; the state gets a fresh copy.
-    state.removeChild (state.getChildWithName (presets::presetState::type), nullptr);
-    state.appendChild (presets::presetState::toValueTree (getPresetIdentity(), isPresetModified()), nullptr);
+    // The identity lives in currentPreset; the state gets a fresh copy.
+    currentPreset.writeState (state);
 
     if (auto xml = state.createXml())
     {
@@ -768,181 +756,18 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     auto xml = getXmlFromBinary (data, sizeInBytes);
 
-    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+    if (xml == nullptr || !xml->hasTagName (apvts.state.getType()))
         return;
 
     auto state = juce::ValueTree::fromXml (*xml);
     stateMigration::migrate (state, xml->getIntAttribute (stateVersionAttr, stateMigration::unversioned));
     state.removeProperty (stateVersionAttr, nullptr);
 
-    const auto stored = presets::presetState::fromValueTree (state.getChildWithName (presets::presetState::type));
-    state.removeChild (state.getChildWithName (presets::presetState::type), nullptr);
+    const auto presetChild = state.getChildWithName (presets::presetState::type);
+    state.removeChild (presetChild, nullptr);
 
     apvts.replaceState (state);
-
-    // The sound comes from the parameters in the state, never from a preset
-    // file. These values are what `*` is measured against from now on.
-    resetPresetReference();
-    setPresetIdentity (stored.identity);
-    presetModified = stored.modified;
-
-    // This can't wait for a fade-out: cut to silence, form and fade in. A
-    // preset load that is still waiting is dropped by the timer.
-    presetTransition.applyDirect();
-
-    if (juce::MessageManager::existsAndIsCurrentThread())
-    {
-        randomiser.clearUndo();
-    }
-    else
-    {
-        undoClearPending = true;
-        triggerAsyncUpdate();
-    }
-}
-
-//==============================================================================
-std::unique_ptr<juce::XmlElement> PluginProcessor::createPresetXml (const presets::Metadata& metadata) const
-{
-    auto m = metadata;
-    m.presetVersion = presets::presetVersion;
-    m.stateVersion = stateVersion;
-    m.pluginVersion = VERSION;
-    return presets::toXml (presets::capture (presetParameters, m), presetParameters);
-}
-
-void PluginProcessor::applyPreset (const presets::Preset& preset, const presets::Identity& identity)
-{
-    JUCE_ASSERT_MESSAGE_THREAD
-    jassert (preset.values.size() == presetParameters.size());
-
-    // The bypassed output doesn't depend on the preset, and without audio
-    // nothing would fade out.
-    if (bypass->load() >= 0.5f || ! presetTransition.isAudioRunning())
-    {
-        pendingLoad.reset();
-        stopTimer();
-        applyPresetNow (preset, identity);
-        presetTransition.applyDirect();
-        return;
-    }
-
-    pendingLoad = PendingLoad { preset, identity, presetTransition.requestFadeOut(), juce::Time::getMillisecondCounter() };
-    startTimer (presets::presetLoadPollMs);
-}
-
-void PluginProcessor::servicePresetLoad()
-{
-    JUCE_ASSERT_MESSAGE_THREAD
-
-    if (! pendingLoad.has_value())
-    {
-        stopTimer();
-        return;
-    }
-
-    // A state load came in since; its values win.
-    if (presetTransition.isSuperseded (pendingLoad->generation))
-    {
-        pendingLoad.reset();
-        stopTimer();
-        return;
-    }
-
-    const auto waited = juce::Time::getMillisecondCounter() - pendingLoad->requestedAtMs;
-
-    if (! presetTransition.isSilentFor (pendingLoad->generation) && (double) waited < presets::presetLoadTimeoutMs)
-        return;
-
-    const auto load = std::move (*pendingLoad);
-    pendingLoad.reset();
-    stopTimer();
-
-    applyPresetNow (load.preset, load.identity);
-    presetTransition.markApplied (load.generation);
-}
-
-void PluginProcessor::applyPresetNow (const presets::Preset& preset, const presets::Identity& identity)
-{
-    // The new values become the reference first, so the parameter changes
-    // below don't count as edits.
-    for (size_t i = 0; i < presetParameters.size() && i < preset.values.size(); ++i)
-        presetReference[i] = preset.values[i];
-
-    for (size_t i = 0; i < presetParameters.size() && i < preset.values.size(); ++i)
-    {
-        auto* parameter = presetParameters[i];
-        const auto normalised = parameter->convertTo0to1 (preset.values[i]);
-
-        if (juce::exactlyEqual (normalised, parameter->getValue()))
-            continue;
-
-        parameter->beginChangeGesture();
-        parameter->setValueNotifyingHost (normalised);
-        parameter->endChangeGesture();
-    }
-
-    // The values the parameters actually hold, which can differ in the
-    // last bit from the file's after the range mapping.
-    resetPresetReference();
-    setPresetIdentity (identity);
-    randomiser.clearUndo();
-}
-
-bool PluginProcessor::loadPreset (const juce::XmlElement& xml, const presets::Identity& identity)
-{
-    const auto preset = presets::parse (xml, presetParameters);
-
-    if (! preset)
-        return false;
-
-    applyPreset (*preset, identity);
-    return true;
-}
-
-bool PluginProcessor::loadPreset (const presets::Identity& identity)
-{
-    const auto xml = presetLibrary.read (identity);
-    return xml != nullptr && loadPreset (*xml, identity);
-}
-
-void PluginProcessor::presetSaved (const presets::Identity& identity)
-{
-    resetPresetReference();
-    setPresetIdentity (identity);
-}
-
-void PluginProcessor::presetRenamed (const presets::Identity& identity)
-{
-    setPresetIdentity (identity);
-}
-
-presets::Identity PluginProcessor::getPresetIdentity() const
-{
-    const juce::ScopedLock lock (presetIdentityLock);
-    return presetIdentity;
-}
-
-void PluginProcessor::setPresetIdentity (const presets::Identity& identity)
-{
-    const juce::ScopedLock lock (presetIdentityLock);
-    presetIdentity = identity;
-}
-
-void PluginProcessor::presetParameterChanged (size_t index, float newValue) noexcept
-{
-    // May be called on any thread, the audio thread included. A host echoing
-    // back the value a load set is not an edit.
-    if (! juce::exactlyEqual (newValue, presetReference[index].load()))
-        presetModified = true;
-}
-
-void PluginProcessor::resetPresetReference() noexcept
-{
-    for (size_t i = 0; i < presetParameters.size(); ++i)
-        presetReference[i] = presets::realValue (*presetParameters[i]);
-
-    presetModified = false;
+    currentPreset.restoreState (presetChild);
 }
 
 //==============================================================================

@@ -47,8 +47,8 @@ TEST_CASE ("Write the README screenshot", "[.screenshot]")
     PluginProcessor plugin;
 
     // Before prepareToPlay, so the load applies at once, without the dip.
-    REQUIRE (plugin.loadPreset (presets::Identity::factory ("Tidal Flange")));
-    REQUIRE_FALSE (plugin.isPresetLoadPending());
+    REQUIRE (plugin.currentPreset.load (presets::Identity::factory ("Tidal Flange")));
+    REQUIRE_FALSE (plugin.currentPreset.isLoadPending());
 
     auto* editor = plugin.createEditorIfNeeded();
     REQUIRE (editor != nullptr);

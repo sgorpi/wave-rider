@@ -1,4 +1,4 @@
-/*  Wave Rider — the audio processor: signal chain, state and presets
+/*  Wave Rider — the audio processor: signal chain and state
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -11,15 +11,15 @@
 #include "dsp/DegreeFade.h"
 #include "dsp/EvalSlot.h"
 #include "dsp/FitPair.h"
-#include "dsp/ModSources.h"
-#include "dsp/PeakCut.h"
 #include "dsp/InjectDelay.h"
 #include "dsp/LogGlide.h"
+#include "dsp/ModSources.h"
+#include "dsp/PeakCut.h"
 #include "dsp/SampleDelay.h"
 #include "dsp/ScopeCapture.h"
 #include "dsp/Shaper.h"
+#include "presets/CurrentPreset.h"
 #include "presets/PresetLibrary.h"
-#include "presets/PresetTransition.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
@@ -29,11 +29,14 @@
 
 class PluginProcessor : public juce::AudioProcessor,
                         private juce::AudioProcessorValueTreeState::Listener,
-                        private juce::AsyncUpdater,
-                        private juce::Timer
+                        private juce::AsyncUpdater
 {
-public:
+  public:
     PluginProcessor();
+
+    /** For tests: `clock` times the preset load and must outlive the processor. */
+    explicit PluginProcessor (const presets::Clock& clock);
+
     ~PluginProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -77,56 +80,9 @@ public:
     /** Factory and user presets on disk. Message thread only. */
     PresetLibrary presetLibrary;
 
-    //==============================================================================
-    // The current preset: docs/presets.md, "What the session remembers", and
-    // docs/architecture.md, "Modified flag". Message thread, unless noted.
-
-    /** Every parameter except bypass, in layout order: what a preset holds. */
-    const presets::ParameterList& getPresetParameters() const noexcept { return presetParameters; }
-
-    /** The current values as a preset element, with the plugin and state
-        versions filled in. */
-    std::unique_ptr<juce::XmlElement> createPresetXml (const presets::Metadata& metadata) const;
-
-    /** Loads a parsed preset, which then becomes the current one, unmodified.
-        With audio running the output dips first and the values are applied
-        once it is silent (docs/architecture.md, "Load transition (the dip)");
-        until then the identity and values are the old ones. While bypassed,
-        or with no block processed within presets::presetLoadTimeoutMs, it
-        applies before returning. A second load before the first is applied
-        replaces it. */
-    void applyPreset (const presets::Preset& preset, const presets::Identity& identity);
-
-    /** Parses and applies a preset element. False, with nothing changed, if
-        it is not a preset. */
-    bool loadPreset (const juce::XmlElement& xml, const presets::Identity& identity);
-
-    /** Reads a preset through presetLibrary and applies it. */
-    bool loadPreset (const presets::Identity& identity);
-    bool loadInit() { return loadPreset (presets::Identity::factory (presets::initName)); }
-
-    /** After a Save, Save As or Rename: `identity` becomes the current preset,
-        unmodified, with the current values as the reference for `*`. */
-    void presetSaved (const presets::Identity& identity);
-
-    /** After a Rename: `identity` becomes the current preset's name and path.
-        The `*` stays as it was, because a rename doesn't save the sound. */
-    void presetRenamed (const presets::Identity& identity);
-
-    /** Any thread. */
-    presets::Identity getPresetIdentity() const;
-    bool isPresetModified() const noexcept { return presetModified.load(); }
-
-    /** A load is waiting for the output to go silent. */
-    bool isPresetLoadPending() const noexcept { return pendingLoad.has_value(); }
-
-    /** Where the dip is. Any thread. */
-    presets::Transition::State getPresetLoadState() const noexcept { return presetTransition.getState(); }
-
-    /** Applies a waiting load once the output is silent or the timeout has
-        passed. Called by a timer every presets::presetLoadPollMs while a load
-        waits; public so that tests can step it. */
-    void servicePresetLoad();
+    /** The current preset: its identity, `*` and loading. The editor's
+        preset row talks to it directly. */
+    presets::CurrentPreset currentPreset;
 
     /** The longest window and the fixed output ceiling. See docs/architecture.md. */
     static constexpr double maxWindowSeconds = 0.05;
@@ -160,7 +116,7 @@ public:
         editor's note light flashes when it changes. Any thread. */
     juce::uint32 getNoteOnCount() const noexcept { return noteOnCount.load (std::memory_order_relaxed); }
 
-private:
+  private:
     static constexpr int maxChannels = 2;
     static constexpr double gainSmoothingSeconds = 0.02;
     static constexpr double fadeSeconds = 0.01; // bypass, wet mode, degree, recovery
@@ -213,46 +169,8 @@ private:
     void setLookbackSamples (int samples) noexcept;
     float advanceLookbackFade() noexcept;
 
-    // Presets: one listener per preset parameter, so the flag needs no ID lookup.
-    struct PresetWatcher final : juce::AudioProcessorValueTreeState::Listener
-    {
-        PresetWatcher (PluginProcessor& o, size_t i) : owner (o), index (i) {}
-        void parameterChanged (const juce::String&, float newValue) override { owner.presetParameterChanged (index, newValue); }
-
-        PluginProcessor& owner;
-        size_t index;
-    };
-
-    void presetParameterChanged (size_t index, float newValue) noexcept;
-
-    /** Sets the values, identity and `*` reference of a preset now. */
-    void applyPresetNow (const presets::Preset& preset, const presets::Identity& identity);
-
-    void timerCallback() override { servicePresetLoad(); }
-
-    // The dip. Message thread, except presetTransition.
-    struct PendingLoad
-    {
-        presets::Preset preset;
-        presets::Identity identity;
-        presets::Transition::Generation generation = 0;
-        juce::uint32 requestedAtMs = 0;
-    };
-
-    presets::Transition presetTransition;
-    std::optional<PendingLoad> pendingLoad;
-    std::atomic<bool> undoClearPending { false }; // a state load off the message thread
-
-    /** Makes the current values the reference for `*` and clears it. */
-    void resetPresetReference() noexcept;
-    void setPresetIdentity (const presets::Identity& identity);
-
-    presets::ParameterList presetParameters;
-    std::vector<std::unique_ptr<PresetWatcher>> presetWatchers;
-    std::unique_ptr<std::atomic<float>[]> presetReference; // values the last load or save set
-    std::atomic<bool> presetModified { false };
-    mutable juce::CriticalSection presetIdentityLock;
-    presets::Identity presetIdentity = presets::Identity::factory (presets::initName);
+    // The preset dip's audio-thread side.
+    presets::Transition::AudioSide presetTransition;
 
     struct SlotParams
     {
