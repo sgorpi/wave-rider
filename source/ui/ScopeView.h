@@ -7,10 +7,8 @@
 #pragma once
 
 #include "../dsp/PolyFit.h"
-#include "../dsp/ScopeSnapshot.h"
+#include "../dsp/ScopeCapture.h"
 #include <juce_gui_basics/juce_gui_basics.h>
-
-class PluginProcessor;
 
 namespace ui
 {
@@ -49,7 +47,7 @@ namespace ui
         bool started = false;
     };
 
-    /*  The one reader of the processor's scope snapshots, and what the views
+    /*  The one reader of the scope's snapshots, and what the views
         draw from it. The exchange has a single reader, so the strip and the
         large view share one feed.
 
@@ -66,7 +64,7 @@ namespace ui
         /** The time axis never gets shorter than this on either side. */
         static constexpr double shortestHalfMs = 0.1;
 
-        explicit ScopeFeed (PluginProcessor& processor);
+        explicit ScopeFeed (ScopeCapture& scope);
         ~ScopeFeed() override;
 
         void setFrozen (bool shouldFreeze);
@@ -134,7 +132,7 @@ namespace ui
         void updateWavePeak (double elapsedSeconds);
         void updateStep();
 
-        PluginProcessor& processor;
+        ScopeCapture& scope;
         const ScopeSnapshot* latest = nullptr;
         std::unique_ptr<ScopeSnapshot> wave;
         bool hasWave = false;

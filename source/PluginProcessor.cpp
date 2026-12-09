@@ -294,12 +294,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (auto& delay : bypassDelays)
         delay.prepare (maxLookback);
 
-    scopeHistoryLength = juce::jlimit (2, ScopeSnapshot::capacity, (int) std::ceil (scopeHistorySeconds * sampleRate));
-    scopeFutureSamples = juce::jlimit (0, scopeHistoryLength / 2, juce::roundToInt (scopeFutureSeconds * sampleRate));
-    scopeIntervalSamples = juce::jmax (1, juce::roundToInt (sampleRate / maxScopeRateHz));
-    scopeWriteIndex = 0;
-    scopeHistory.fill (0.0f);
-    scopeActive = false;
+    scope.prepare (sampleRate);
 
     // The latency depends on the sample rate.
     reportLatency();
@@ -542,17 +537,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     if (snapForPreset)
         snapForPresetLoad();
 
-    // A scope that opens starts afresh; captures from before it closed
-    // would not line up with the input any more.
-    const auto scopeOpen = scopeViewers.load (std::memory_order_relaxed) > 0;
-
-    if (scopeOpen && ! scopeActive)
-    {
-        scopeCountdown = 0;
-        scopeCaptureCount = 0;
-    }
-
-    scopeActive = scopeOpen;
+    scope.beginBlock();
 
     std::array<float*, maxChannels> data {};
 
@@ -578,79 +563,31 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     noteOnCount.store (modSources.getNoteOnCount(), std::memory_order_relaxed);
 }
 
-void PluginProcessor::advanceScope() noexcept
+void PluginProcessor::fillScopeMoment (ScopeMoment& moment) const noexcept
 {
-    ++scopeSampleCount;
+    const auto& fit = fits[0].getActiveFit();
+    fit.getNormalisedCoefficients (moment.coefficients);
+    moment.windowSamples = fit.getWindowSamples();
+    moment.degree = degreeFade.getTarget();
+    moment.lookbackSamples = lookbackSamples;
 
-    // Take the fit and the slots of this sample.
-    if (--scopeCountdown <= 0)
+    const auto lowest = -(double) lookbackSamples;
+    const auto period = modSources.getValues().periodSamples;
+
+    for (size_t n = 0; n < frames.size(); ++n)
     {
-        scopeCountdown += scopeIntervalSamples;
+        const auto& frame = frames[n];
+        auto& slot = moment.slots[n];
+        slot.on = ! juce::exactlyEqual (frame.gain, 0.0f);
+        slot.positionSamples = frame.positionSamples;
+        slot.injectSamples = juce::jlimit (lowest, maxInjectSamples, frame.injectSamples);
 
-        if (scopeCountdown <= 0)
-            scopeCountdown = scopeIntervalSamples;
-
-        if (scopeCaptureCount < (int) scopeCaptures.size())
-        {
-            auto& capture = scopeCaptures[(size_t) ((scopeCaptureFirst + scopeCaptureCount) % (int) scopeCaptures.size())];
-            ++scopeCaptureCount;
-
-            capture.at = scopeSampleCount;
-            auto& moment = capture.moment;
-
-            const auto& fit = fits[0].getActiveFit();
-            fit.getNormalisedCoefficients (moment.coefficients);
-            moment.windowSamples = fit.getWindowSamples();
-            moment.degree = degreeFade.getTarget();
-            moment.lookbackSamples = lookbackSamples;
-
-            const auto lowest = -(double) lookbackSamples;
-            const auto period = modSources.getValues().periodSamples;
-
-            for (size_t n = 0; n < frames.size(); ++n)
-            {
-                const auto& frame = frames[n];
-                auto& slot = moment.slots[n];
-                slot.on = ! juce::exactlyEqual (frame.gain, 0.0f);
-                slot.positionSamples = frame.positionSamples;
-                slot.injectSamples = juce::jlimit (lowest, maxInjectSamples, frame.injectSamples);
-
-                const auto reach = slots[n].getReach (period);
-                slot.reachLow = reach.position.low;
-                slot.reachHigh = reach.position.high;
-                slot.injectReachLow = juce::jlimit (lowest, maxInjectSamples, reach.inject.low);
-                slot.injectReachHigh = juce::jlimit (lowest, maxInjectSamples, reach.inject.high);
-            }
-        }
+        const auto reach = slots[n].getReach (period);
+        slot.reachLow = reach.position.low;
+        slot.reachHigh = reach.position.high;
+        slot.injectReachLow = juce::jlimit (lowest, maxInjectSamples, reach.inject.low);
+        slot.injectReachHigh = juce::jlimit (lowest, maxInjectSamples, reach.inject.high);
     }
-
-    // Publish the oldest capture once the input after it has come in.
-    if (scopeCaptureCount == 0)
-        return;
-
-    const auto& capture = scopeCaptures[(size_t) scopeCaptureFirst];
-
-    if (scopeSampleCount - capture.at < scopeFutureSamples)
-        return;
-
-    auto& snapshot = scopeExchange.getWriteBuffer();
-
-    // The history ring, oldest first.
-    const auto length = (size_t) scopeHistoryLength;
-    const auto split = (size_t) scopeWriteIndex;
-    const auto history = scopeHistory.begin();
-    std::copy (history + (std::ptrdiff_t) split, history + (std::ptrdiff_t) length, snapshot.samples.begin());
-    std::copy (history, history + (std::ptrdiff_t) split, snapshot.samples.begin() + (std::ptrdiff_t) (length - split));
-    snapshot.numSamples = scopeHistoryLength;
-    snapshot.futureSamples = (int) (scopeSampleCount - capture.at);
-
-    static_cast<ScopeMoment&> (snapshot) = capture.moment;
-    snapshot.sampleRate = currentSampleRate;
-
-    scopeExchange.publish();
-
-    scopeCaptureFirst = (scopeCaptureFirst + 1) % (int) scopeCaptures.size();
-    --scopeCaptureCount;
 }
 
 void PluginProcessor::processSamples (const std::array<float*, maxChannels>& data, int numChannels, int start, int end) noexcept
@@ -720,10 +657,7 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
                     if (! juce::exactlyEqual (frame.gain, 0.0f))
                         frame.tame = EvalSlot::tameGain (fit, degree, frame);
 
-                scopeHistory[(size_t) scopeWriteIndex] = fitInput;
-
-                if (++scopeWriteIndex >= scopeHistoryLength)
-                    scopeWriteIndex = 0;
+                scope.pushInput (fitInput);
             }
 
             // Each slot's value for now goes into its delay; the wet signal
@@ -793,8 +727,8 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
             data[(size_t) ch][i] = lookbackFade >= 1.0f ? out : out * lookbackFade;
         }
 
-        if (scopeActive && numChannels > 0)
-            advanceScope();
+        if (scope.isActive() && numChannels > 0)
+            scope.advance ([this] (ScopeMoment& moment) { fillScopeMoment (moment); });
     }
 }
 

@@ -81,7 +81,7 @@ TEST_CASE ("The scope's time axis follows the reach, not the modulation", "[scop
 {
     PluginProcessor plugin;
     plugin.prepareToPlay (sampleRate, blockSize);
-    ui::ScopeFeed feed (plugin);
+    ui::ScopeFeed feed (plugin.getScope());
     juce::Random random (23);
 
     // Slot 1 at +2 ms, swept ±12.5 ms by LFO 1 at 5 Hz.
@@ -158,7 +158,7 @@ TEST_CASE ("The scope moves the markers every frame and the wave at its rate", "
 {
     PluginProcessor plugin;
     plugin.prepareToPlay (sampleRate, blockSize);
-    ui::ScopeFeed feed (plugin);
+    ui::ScopeFeed feed (plugin.getScope());
     juce::Random random (29);
     feed.setRateHz (5); // every sixth frame at 30 per second
     processNoise (plugin, 10, random); // until the first snapshot is out
@@ -199,7 +199,7 @@ TEST_CASE ("The Step view draws the fit of a step two thirds into the window", "
         setParam (plugin, "polyDegree", degree);
         setParam (plugin, "polyWindowMs", windowMs);
 
-        ui::ScopeFeed feed (plugin);
+        ui::ScopeFeed feed (plugin.getScope());
         feed.setMode (ui::ScopeMode::step);
         juce::Random random (31);
         processNoise (plugin, 20, random);
@@ -241,7 +241,7 @@ TEST_CASE ("Every degree changes the Step view's curve", "[scope]")
         plugin.prepareToPlay (sampleRate, blockSize);
         setParam (plugin, "polyDegree", (float) degree);
 
-        ui::ScopeFeed feed (plugin);
+        ui::ScopeFeed feed (plugin.getScope());
         feed.setMode (ui::ScopeMode::step);
         juce::Random random (37);
         processNoise (plugin, 20, random);

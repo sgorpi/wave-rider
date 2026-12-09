@@ -31,9 +31,9 @@ namespace
     //==============================================================================
     // The calls that later refactors move. Keep each in one place.
 
-    void openScope (PluginProcessor& plugin) { plugin.addScopeViewer(); }
-    void closeScope (PluginProcessor& plugin) { plugin.removeScopeViewer(); }
-    ScopeExchange& scopeExchangeOf (PluginProcessor& plugin) { return plugin.getScopeExchange(); }
+    void openScope (PluginProcessor& plugin) { plugin.getScope().addViewer(); }
+    void closeScope (PluginProcessor& plugin) { plugin.getScope().removeViewer(); }
+    ScopeExchange& scopeExchangeOf (PluginProcessor& plugin) { return plugin.getScope().getExchange(); }
 
     void loadPreset (PluginProcessor& plugin, const presets::Identity& identity)
     {

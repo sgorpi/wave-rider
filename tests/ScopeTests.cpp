@@ -10,7 +10,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <dsp/ScopeSnapshot.h>
 
-// The scope data, docs/architecture.md "Scope data".
+// The scope data, docs/architecture.md "Scope data": the processor's side.
+// The capture timing on its own is in ScopeCaptureTests.
 
 namespace
 {
@@ -91,23 +92,20 @@ TEST_CASE ("The processor publishes scope snapshots only while someone watches",
     PluginProcessor plugin;
     plugin.prepareToPlay (sampleRate, blockSize);
     juce::Random random (3);
-    auto& exchange = plugin.getScopeExchange();
+    auto& exchange = plugin.getScope().getExchange();
 
     processNoise (plugin, 20, random);
     CHECK_FALSE (exchange.fetch());
 
-    plugin.addScopeViewer();
+    plugin.getScope().addViewer();
     processNoise (plugin, 20, random);
     REQUIRE (exchange.fetch());
 
     const auto& snapshot = exchange.getReadBuffer();
 
-    SECTION ("the snapshot holds the fit with 50 ms of input after it")
+    SECTION ("the snapshot holds the processor's fit, settings and slots")
     {
         CHECK (snapshot.sampleRate == sampleRate);
-        CHECK (snapshot.numSamples == 7200); // 150 ms
-        CHECK (snapshot.getFutureSamples() == 2400); // 50 ms
-        CHECK (snapshot.getPastSamples() == 4799);
         CHECK (snapshot.windowSamples == 96); // 2 ms
         CHECK (snapshot.degree == 3);
         CHECK (snapshot.lookbackSamples == 0);
@@ -117,21 +115,6 @@ TEST_CASE ("The processor publishes scope snapshots only while someone watches",
 
         for (size_t n = 1; n < snapshot.slots.size(); ++n)
             CHECK_FALSE (snapshot.slots[n].on);
-    }
-    SECTION ("no more than the maximum rate")
-    {
-        int fetched = 0;
-
-        for (int b = 0; b < (int) sampleRate / blockSize; ++b)
-        {
-            processNoise (plugin, 1, random);
-
-            if (exchange.fetch())
-                ++fetched;
-        }
-
-        CHECK (fetched >= 25);
-        CHECK (fetched <= (int) PluginProcessor::maxScopeRateHz + 1);
     }
 
     SECTION ("the inject positions are limited as the audio path limits them")
@@ -148,7 +131,7 @@ TEST_CASE ("The processor publishes scope snapshots only while someone watches",
 
     SECTION ("nothing after the last viewer left")
     {
-        plugin.removeScopeViewer();
+        plugin.getScope().removeViewer();
         processNoise (plugin, 20, random);
         CHECK_FALSE (exchange.fetch());
     }
@@ -162,7 +145,7 @@ TEST_CASE ("The scope's fit lines up with its input on both sides", "[scope]")
     // gain is 0 dB, so the history is the input itself.
     PluginProcessor plugin;
     plugin.prepareToPlay (sampleRate, blockSize);
-    plugin.addScopeViewer();
+    plugin.getScope().addViewer();
 
     constexpr double slope = 1.0e-5;
     juce::AudioBuffer<float> buffer (2, blockSize);
@@ -178,7 +161,7 @@ TEST_CASE ("The scope's fit lines up with its input on both sides", "[scope]")
         plugin.processBlock (buffer, midi);
     }
 
-    auto& exchange = plugin.getScopeExchange();
+    auto& exchange = plugin.getScope().getExchange();
     REQUIRE (exchange.fetch());
     const auto& snapshot = exchange.getReadBuffer();
 
@@ -200,7 +183,7 @@ TEST_CASE ("Publishing the scope does not allocate", "[scope]")
 {
     PluginProcessor plugin;
     plugin.prepareToPlay (sampleRate, blockSize);
-    plugin.addScopeViewer();
+    plugin.getScope().addViewer();
 
     juce::AudioBuffer<float> buffer (2, blockSize);
     juce::MidiBuffer midi;
@@ -219,5 +202,5 @@ TEST_CASE ("Publishing the scope does not allocate", "[scope]")
     }
 
     CHECK (allocations == 0);
-    CHECK (plugin.getScopeExchange().fetch());
+    CHECK (plugin.getScope().getExchange().fetch());
 }

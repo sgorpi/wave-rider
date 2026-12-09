@@ -784,9 +784,9 @@ TEST_CASE ("The scope draws what the processor publishes", "[editor][scope]")
     for (int i = 0; i < 20; ++i)
         OpenEditor again (plugin);
 
-    plugin.getScopeExchange().fetch();
+    plugin.getScope().getExchange().fetch();
     play (20);
-    CHECK_FALSE (plugin.getScopeExchange().fetch());
+    CHECK_FALSE (plugin.getScope().getExchange().fetch());
 }
 
 // Not run by default: renders the editor to a PNG for a look at the layout.
