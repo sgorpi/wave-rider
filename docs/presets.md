@@ -18,7 +18,7 @@ One preset per file, extension **`.wrpreset`**, as readable UTF-8 XML so people 
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<WaveRiderPreset presetVersion="1" stateVersion="2" pluginVersion="0.1.0"
+<WaveRiderPreset presetVersion="1" stateVersion="2" pluginVersion="0.2.0"
                  name="Tidal Flange" author="Sgorpi" comment="Slow flange from a second slot in the past.">
   <p id="inputGainDb" v="0"/>
   <p id="preFilterHz" v="20000"/>
