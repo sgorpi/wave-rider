@@ -4,6 +4,7 @@
 */
 
 #include "helpers/AllocationCounter.h"
+#include "helpers/ParameterHelpers.h"
 
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
@@ -123,13 +124,6 @@ namespace
         }
 
         return 20.0 * std::log10 (maxMagnitude (cut) / maxMagnitude (plain));
-    }
-
-    void setParam (PluginProcessor& plugin, const juce::String& paramId, float value)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
     }
 }
 

@@ -3,6 +3,8 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+#include "helpers/ParameterHelpers.h"
+
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -16,13 +18,6 @@ namespace
 {
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 512;
-
-    void setParam (PluginProcessor& plugin, const juce::String& paramId, float value)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
-    }
 
     void processNoise (PluginProcessor& plugin, int numBlocks, juce::Random& random)
     {

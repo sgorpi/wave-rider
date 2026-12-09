@@ -4,6 +4,8 @@
 */
 
 #include "helpers/AllocationCounter.h"
+#include "helpers/ParameterFixture.h"
+#include "helpers/ParameterHelpers.h"
 
 #include <PluginProcessor.h>
 #include <Randomiser.h>
@@ -34,7 +36,7 @@ namespace
         return settings;
     }
 
-    std::map<juce::String, float> normalisedValues (PluginProcessor& plugin)
+    std::map<juce::String, float> normalisedValues (juce::AudioProcessor& plugin)
     {
         std::map<juce::String, float> values;
 
@@ -45,12 +47,11 @@ namespace
         return values;
     }
 
-    float realValue (PluginProcessor& plugin, const juce::String& paramId)
+    /** The parameters and a Randomiser on them, without the DSP. */
+    struct RandomiserRig : ParameterFixture
     {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        return p->convertFrom0to1 (p->getValue());
-    }
+        Randomiser randomiser { apvts };
+    };
 
     bool isContinuous (juce::RangedAudioParameter* p)
     {
@@ -60,7 +61,7 @@ namespace
 
 TEST_CASE ("Every parameter is in exactly one randomiser group or never randomised", "[random]")
 {
-    PluginProcessor plugin;
+    RandomiserRig plugin;
     std::map<juce::String, int> count;
 
     for (int g = 0; g < Randomiser::numGroups; ++g)
@@ -91,12 +92,12 @@ TEST_CASE ("Every parameter is in exactly one randomiser group or never randomis
         CHECK (count[id] == 1);
     }
 
-    CHECK (plugin.getParameters().size() == 125);
+    CHECK (plugin.getParameters().size() == numParameters);
 }
 
 TEST_CASE ("Randomiser amount 0 changes nothing", "[random]")
 {
-    PluginProcessor plugin;
+    RandomiserRig plugin;
     const auto before = normalisedValues (plugin);
 
     juce::Random random (1);
@@ -108,7 +109,7 @@ TEST_CASE ("Randomiser amount 0 changes nothing", "[random]")
 
 TEST_CASE ("Randomiser changes only the ticked groups and slots", "[random]")
 {
-    PluginProcessor plugin;
+    RandomiserRig plugin;
     const auto before = normalisedValues (plugin);
 
     auto settings = only (Group::position);
@@ -143,7 +144,7 @@ TEST_CASE ("Randomiser changes only the ticked groups and slots", "[random]")
 
 TEST_CASE ("No value moves by more than the amount", "[random]")
 {
-    PluginProcessor plugin;
+    RandomiserRig plugin;
     juce::Random random (3);
     constexpr float amount = 0.1f;
 
@@ -169,7 +170,7 @@ TEST_CASE ("No value moves by more than the amount", "[random]")
 
 TEST_CASE ("At 100 % a float parameter covers its range", "[random]")
 {
-    PluginProcessor plugin;
+    RandomiserRig plugin;
     juce::Random random (4);
     auto* p = plugin.apvts.getParameter ("slot1PosMs");
 
@@ -188,7 +189,7 @@ TEST_CASE ("At 100 % a float parameter covers its range", "[random]")
 
 TEST_CASE ("Choices and switches change with the amount as probability", "[random]")
 {
-    PluginProcessor plugin;
+    RandomiserRig plugin;
     juce::Random random (5);
 
     SECTION ("at 100 % a choice takes each entry about equally often")
@@ -232,7 +233,7 @@ TEST_CASE ("Choices and switches change with the amount as probability", "[rando
 
 TEST_CASE ("Slot level and drives stay inside their random ranges", "[random]")
 {
-    PluginProcessor plugin;
+    RandomiserRig plugin;
     juce::Random random (6);
 
     float lowestLevel = 0.0f, highestLevel = -60.0f, highestDrive = 0.0f;
@@ -268,7 +269,7 @@ TEST_CASE ("Slot level and drives stay inside their random ranges", "[random]")
 
 TEST_CASE ("Randomiser undo restores every value", "[random]")
 {
-    PluginProcessor plugin;
+    RandomiserRig plugin;
     juce::Random random (7);
 
     // Start away from the defaults, so the snapshot is not just the defaults.
@@ -312,7 +313,7 @@ TEST_CASE ("Randomiser changes reach the host as gestures", "[random]")
         void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { ++ends; }
     };
 
-    PluginProcessor plugin;
+    RandomiserRig plugin;
     Recorder recorder;
     plugin.addListener (&recorder);
 

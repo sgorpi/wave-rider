@@ -4,6 +4,7 @@
 */
 
 #include "helpers/AllocationCounter.h"
+#include "helpers/ParameterHelpers.h"
 
 #include <Parameters.h>
 #include <PluginProcessor.h>
@@ -77,13 +78,6 @@ namespace
             time += numSamples;
         }
     };
-
-    void setParam (PluginProcessor& plugin, const juce::String& paramId, float value)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
-    }
 
     // Runs one block of silence through the plugin and moves the host on.
     void runBlock (PluginProcessor& plugin, FakeHost& host, int numSamples, juce::MidiBuffer midi = {})

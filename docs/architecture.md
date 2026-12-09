@@ -405,7 +405,7 @@ What presets do, the file format, the folders and the session keys are in preset
 - **`presets/PresetState.h`**: the keys of the `Preset` child of the state, in the same style as `ui/EditorState.h`.
 - **`presets/PresetFile.{h,cpp}`**: pure functions with no file system access, so they are easy to test.
   - Write the current parameters plus metadata to a `WaveRiderPreset` XML element.
-  - Parse an XML element into metadata plus a full list of 102 values in real units. Defaults fill missing IDs, unknown IDs are dropped, values are clamped, and non-finite values become defaults.
+  - Parse an XML element into metadata plus a full list of 124 values in real units. Defaults fill missing IDs, unknown IDs are dropped, values are clamped, and non-finite values become defaults.
   - Read and write a `.wrpreset` file.
 - **`presets/PresetLibrary.{h,cpp}`**: runs on the message thread only. It is constructed with the user root folder (`<Documents>/Wave Rider`), so tests can point it at a temporary folder.
   - Factory presets come from the `FactoryPresets` binary data.

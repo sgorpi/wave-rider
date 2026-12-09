@@ -3,6 +3,8 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+#include "helpers/ParameterHelpers.h"
+
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -17,13 +19,6 @@ using Catch::Approx;
 namespace
 {
     constexpr double sampleRate = 48000.0;
-
-    void setParam (PluginProcessor& plugin, const juce::String& paramId, float value)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
-    }
 
     EvalSlot::Frame frameWith (double ceiling, double logAmount)
     {

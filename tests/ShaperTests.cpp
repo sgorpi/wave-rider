@@ -4,6 +4,7 @@
 */
 
 #include "helpers/AllocationCounter.h"
+#include "helpers/ParameterHelpers.h"
 
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
@@ -100,13 +101,6 @@ namespace
             worst = juce::jmax (worst, std::abs (signal[i] - signal[i - 1]));
 
         return worst;
-    }
-
-    void setParam (PluginProcessor& plugin, const juce::String& paramId, float value)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
     }
 
     juce::AudioBuffer<float> processInBlocks (PluginProcessor& plugin, const juce::AudioBuffer<float>& input, int blockSize)

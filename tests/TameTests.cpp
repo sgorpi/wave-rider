@@ -4,6 +4,7 @@
 */
 
 #include "helpers/AllocationCounter.h"
+#include "helpers/ParameterHelpers.h"
 
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
@@ -22,13 +23,6 @@ namespace
 {
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 256;
-
-    void setParam (PluginProcessor& plugin, const juce::String& paramId, float value)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
-    }
 
     juce::AudioBuffer<float> makeNoise (int numSamples, float amplitude)
     {

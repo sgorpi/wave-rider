@@ -3,6 +3,8 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+#include "helpers/ParameterHelpers.h"
+
 #include <Parameters.h>
 #include <PluginProcessor.h>
 #include <StateMigration.h>
@@ -252,11 +254,6 @@ TEST_CASE ("A migrated session saves at the current version", "[state][migration
 //==============================================================================
 namespace
 {
-    float getFloat (PluginProcessor& plugin, const juce::String& paramId)
-    {
-        return plugin.apvts.getRawParameterValue (paramId)->load();
-    }
-
     /** Version 1 values for the halved position range and depth unit, and
         what they become in the current version. */
     const std::map<juce::String, double> version1Positions {
@@ -273,15 +270,15 @@ namespace
 
     void checkPositions (PluginProcessor& plugin)
     {
-        CHECK (getFloat (plugin, "slot1Lfo1Depth") == Approx (60.0f));
-        CHECK (getFloat (plugin, "slot1Lfo2Depth") == Approx (-25.0f));
-        CHECK (getFloat (plugin, "slot1EnvDepth") == Approx (100.0f));
-        CHECK (getFloat (plugin, "slot2EnvDepth") == Approx (-100.0f));
-        CHECK (getFloat (plugin, "slot2InjectLfo1Depth") == Approx (30.0f));
-        CHECK (getFloat (plugin, "slot3PosMs") == Approx (25.0f));
-        CHECK (getFloat (plugin, "slot3PosCycles") == Approx (-2.0f));
-        CHECK (getFloat (plugin, "slot4PosMs") == Approx (-3.2f));
-        CHECK (getFloat (plugin, "slot4PosCycles") == Approx (1.5f));
+        CHECK (getParam (plugin, "slot1Lfo1Depth") == Approx (60.0f));
+        CHECK (getParam (plugin, "slot1Lfo2Depth") == Approx (-25.0f));
+        CHECK (getParam (plugin, "slot1EnvDepth") == Approx (100.0f));
+        CHECK (getParam (plugin, "slot2EnvDepth") == Approx (-100.0f));
+        CHECK (getParam (plugin, "slot2InjectLfo1Depth") == Approx (30.0f));
+        CHECK (getParam (plugin, "slot3PosMs") == Approx (25.0f));
+        CHECK (getParam (plugin, "slot3PosCycles") == Approx (-2.0f));
+        CHECK (getParam (plugin, "slot4PosMs") == Approx (-3.2f));
+        CHECK (getParam (plugin, "slot4PosCycles") == Approx (1.5f));
     }
 }
 

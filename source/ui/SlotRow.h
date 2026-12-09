@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "../Parameters.h"
 #include "Controls.h"
 
 namespace ui
@@ -87,7 +88,7 @@ namespace ui
         static constexpr int captionHeight = 18;
         static constexpr int rowGap = 4;
         static constexpr int width = SlotRow::Columns::width;
-        static constexpr int height = captionHeight + 4 * (SlotRow::height + rowGap) - rowGap;
+        static constexpr int height = captionHeight + params::numSlots * (SlotRow::height + rowGap) - rowGap;
 
         explicit SlotMatrix (Apvts& apvts);
 
@@ -97,7 +98,7 @@ namespace ui
         SlotRow& getRow (int slot) noexcept { return *rows[(size_t) slot - 1]; } // 1-based
 
     private:
-        std::array<std::unique_ptr<SlotRow>, 4> rows;
+        std::array<std::unique_ptr<SlotRow>, params::numSlots> rows;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SlotMatrix)
     };

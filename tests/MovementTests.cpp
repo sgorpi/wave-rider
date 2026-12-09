@@ -4,6 +4,7 @@
 */
 
 #include "helpers/AllocationCounter.h"
+#include "helpers/ParameterHelpers.h"
 
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
@@ -21,13 +22,6 @@ namespace
 {
     constexpr double sampleRate = 48000.0;
     constexpr double a4Period = sampleRate / 440.0; // 109.09 samples
-
-    void setParam (PluginProcessor& plugin, const juce::String& paramId, float value)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
-    }
 
     juce::MidiBuffer noteOnAt (int note, int sample = 0)
     {
