@@ -44,6 +44,37 @@ Tags that start with `.` do not run by default. Run them by tag:
 | `[.prefiltersweep]` | Prints the high-frequency artifacts of fast pre-filter sweeps, per degree, position and block size. See architecture.md, "Pre-filter". |
 | `[.screenshot]` | Writes `docs/images/wave-rider.png` for the README: Tidal Flange on a sawtooth chord, at 2× (2400 × 1220). Run it from the repository root. |
 | `[.layoutshot]` | Renders the editor with a few slots on to `$WAVE_RIDER_SCREENSHOT` (a `.png` path). `WAVE_RIDER_SCREENSHOT_SCALE=2` for a sharper image; `WAVE_RIDER_SCREENSHOT_OVERLAY=saveas`, `rename` or `replace` opens that preset overlay; `scope` opens the large scope, `random` the randomiser options. `WAVE_RIDER_SCREENSHOT_SCOPE_MODE=Live` or `Step` picks the scope's view. |
+| `[.golden-write]` | Writes the golden render reference. See "Golden render". |
+| `[.golden]` | Compares the output with the golden render reference. See "Golden render". |
+
+### Golden render
+
+A safety net for refactors that must not change the sound. `tests/GoldenRenderTests.cpp` renders fixed cases from a fixed input (seeded noise plus a sine sweep, 48 kHz, stereo) at block sizes 512 and 437:
+
+- every factory preset for 2 s, with MIDI notes;
+- a scripted run: degree changes (at block size 437, one during the degree crossfade), window, Lookback, bypass on and off, Peak Cut and Tame on;
+- preset loads during playback (the dip), with the load serviced between blocks;
+- a scope opened partway, closed and opened again. Every published snapshot is dumped.
+
+Use it like this:
+
+1. Before the refactor, on the commit it starts from: `./build/Tests "[.golden-write]"`. This writes the raw output (float32) to `build/golden-reference/`, next to the test binary. The reference is not in the repository.
+2. After each step: `./build/Tests "[.golden]"`. It compares byte for byte and reports the case and the first differing sample (or snapshot).
+
+The rule is strict: any difference, even in the last bit, is a bug in the refactor. Do not write a new reference to make it pass. A change that is meant to alter the sound is not a refactor; the golden render does not apply to it.
+
+If `build/` was wiped, check out the starting commit, build, write the reference, and return.
+
+The preset-load case reads the wall clock for the load timeout (`presets::presetLoadTimeoutMs`). Do not run it on a machine so busy that rendering a few blocks takes that long.
+
+### Test helpers
+
+In `tests/helpers/`:
+
+- `ParameterHelpers.h`: `setParam` (in real units, as a host), `getParam` (the raw value the audio thread reads), `realValue` (converted back from the normalised value) and `stateOf` (the saved state). They take a `PluginProcessor`, a `ParameterFixture` or an APVTS. Also the parameter counts `numParameters` and `numPresetParameters`; ParametersTests checks the layout against them.
+- `ParameterFixture.h`: a processor with only the parameter layout and its APVTS, and the preset parameter list. For tests that process no audio.
+- `AllocationCounter`: counts heap allocations in a scope, for the real-time rule.
+- `test_helpers.h`: `runWithinPluginEditor`.
 
 ## Maintenance recipes
 

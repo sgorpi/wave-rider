@@ -3,6 +3,8 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+#include "helpers/ParameterHelpers.h"
+
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -19,13 +21,6 @@ namespace
     constexpr double sampleRate = 48000.0;
     constexpr double samplesPerMs = sampleRate / 1000.0;
     constexpr double injectFullScale = EvalSlot::injectDepthMs * samplesPerMs; // 960 samples
-
-    void setParam (PluginProcessor& plugin, const juce::String& paramId, float value)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
-    }
 
     // The value the parameter actually holds, after the round trip through 0 .. 1.
     double valueOf (const PluginProcessor& plugin, const juce::String& paramId)

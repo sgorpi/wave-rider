@@ -4,6 +4,7 @@
 */
 
 #include "helpers/AllocationCounter.h"
+#include "helpers/ParameterHelpers.h"
 
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
@@ -16,20 +17,6 @@ namespace
 {
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 512;
-
-    void setParam (PluginProcessor& plugin, const juce::String& paramId, float value)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
-    }
-
-    float getParam (PluginProcessor& plugin, const juce::String& paramId)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        return p->convertFrom0to1 (p->getValue());
-    }
 
     bool setLayout (PluginProcessor& plugin, const juce::AudioChannelSet& set)
     {
@@ -123,11 +110,11 @@ TEST_CASE ("State round-trips through a fresh instance", "[state]")
     {
         auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p);
         INFO (withId->paramID);
-        CHECK (getParam (restored, withId->paramID) == Approx (getParam (source, withId->paramID)).margin (1.0e-4));
+        CHECK (realValue (restored, withId->paramID) == Approx (realValue (source, withId->paramID)).margin (1.0e-4));
     }
 
-    CHECK (getParam (restored, "slot3PosMs") == Approx (-12.25f).margin (1.0e-3));
-    CHECK (getParam (restored, "polyDegree") == Approx (7.0f));
+    CHECK (realValue (restored, "slot3PosMs") == Approx (-12.25f).margin (1.0e-3));
+    CHECK (realValue (restored, "polyDegree") == Approx (7.0f));
 }
 
 TEST_CASE ("Saved state carries the state version", "[state]")
@@ -170,8 +157,8 @@ TEST_CASE ("Foreign or broken state is ignored", "[state]")
         plugin.setStateInformation (nullptr, 0);
     }
 
-    CHECK (getParam (plugin, "inputGainDb") == Approx (3.0f));
-    CHECK (plugin.getParameters().size() == 125);
+    CHECK (realValue (plugin, "inputGainDb") == Approx (3.0f));
+    CHECK (plugin.getParameters().size() == numParameters);
 }
 
 // The wet path is the fit. The tests below are about the

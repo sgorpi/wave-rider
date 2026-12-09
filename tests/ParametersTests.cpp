@@ -3,6 +3,8 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+#include "helpers/ParameterHelpers.h"
+
 #include <Parameters.h>
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
@@ -89,8 +91,8 @@ TEST_CASE ("Every documented parameter exists and nothing else does", "[paramete
     PluginProcessor plugin;
     const auto ids = allIds();
 
-    REQUIRE (ids.size() == 125);
-    CHECK (plugin.getParameters().size() == 125);
+    REQUIRE (ids.size() == numParameters);
+    CHECK (plugin.getParameters().size() == numParameters);
 
     for (const auto& paramId : ids)
     {

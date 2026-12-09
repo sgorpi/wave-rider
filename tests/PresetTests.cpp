@@ -3,6 +3,8 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+#include "helpers/ParameterHelpers.h"
+
 #include <PluginProcessor.h>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -19,7 +21,6 @@ namespace
 {
     using presets::Identity;
 
-    constexpr int numPresetParameters = 124; // every parameter except bypass
 
     presets::Metadata meta (const juce::String& name = {}, const juce::String& author = {}, const juce::String& comment = {})
     {
@@ -28,25 +29,6 @@ namespace
         m.author = author;
         m.comment = comment;
         return m;
-    }
-
-    void setParam (PluginProcessor& plugin, const juce::String& paramId, float value)
-    {
-        auto* p = plugin.apvts.getParameter (paramId);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
-    }
-
-    float getParam (PluginProcessor& plugin, const juce::String& paramId)
-    {
-        return plugin.apvts.getRawParameterValue (paramId)->load();
-    }
-
-    juce::MemoryBlock stateOf (PluginProcessor& plugin)
-    {
-        juce::MemoryBlock data;
-        plugin.getStateInformation (data);
-        return data;
     }
 
     void restore (PluginProcessor& plugin, const juce::MemoryBlock& data)

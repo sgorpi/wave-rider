@@ -3,6 +3,8 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+#include "helpers/ParameterHelpers.h"
+
 #include <PluginEditor.h>
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
@@ -84,20 +86,6 @@ namespace
         return true;
     }
 
-    void set (PluginProcessor& plugin, const juce::String& id, float realValue)
-    {
-        auto* p = plugin.apvts.getParameter (id);
-        REQUIRE (p != nullptr);
-        p->setValueNotifyingHost (p->convertTo0to1 (realValue));
-    }
-
-    juce::MemoryBlock stateOf (PluginProcessor& plugin)
-    {
-        juce::MemoryBlock data;
-        plugin.getStateInformation (data);
-        return data;
-    }
-
     void settle()
     {
         juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
@@ -121,7 +109,7 @@ TEST_CASE ("Every parameter has exactly one control in the editor", "[editor]")
         ++count;
     }
 
-    CHECK (count == 125);
+    CHECK (count == numParameters);
 }
 
 TEST_CASE ("Controls that depend on a mode show and hide", "[editor]")
@@ -140,12 +128,12 @@ TEST_CASE ("Controls that depend on a mode show and hide", "[editor]")
         CHECK (isShowing (*position));
         CHECK_FALSE (isShowing (*cycles));
 
-        set (plugin, "slot2Mode", 1.0f);
+        setParam (plugin, "slot2Mode", 1.0f);
         CHECK_FALSE (isShowing (*position));
         CHECK (isShowing (*cycles));
         CHECK (position->getBounds() == cycles->getBounds());
 
-        set (plugin, "slot2Mode", 0.0f);
+        setParam (plugin, "slot2Mode", 0.0f);
         CHECK (isShowing (*position));
     }
 
@@ -155,7 +143,7 @@ TEST_CASE ("Controls that depend on a mode show and hide", "[editor]")
         REQUIRE (inject != nullptr);
         CHECK (inject->isEnabled());
 
-        set (plugin, "slot3InjectLink", 1.0f);
+        setParam (plugin, "slot3InjectLink", 1.0f);
         CHECK_FALSE (inject->isEnabled());
 
         for (const auto* id : { "slot3InjectLfo1Depth", "slot3InjectLfo2Depth", "slot3InjectEnvDepth" })
@@ -175,7 +163,7 @@ TEST_CASE ("Controls that depend on a mode show and hide", "[editor]")
         CHECK (isShowing (*rate));
         CHECK_FALSE (isShowing (*division));
 
-        set (plugin, "lfo2Sync", 1.0f);
+        setParam (plugin, "lfo2Sync", 1.0f);
         CHECK_FALSE (isShowing (*rate));
         CHECK (isShowing (*division));
         CHECK (isShowing (*findById (editor, "lfo1RateHz")));
@@ -217,9 +205,9 @@ TEST_CASE ("Controls that depend on a mode show and hide", "[editor]")
 TEST_CASE ("Modes set before the editor opens show the right controls", "[editor]")
 {
     PluginProcessor plugin;
-    set (plugin, "slot1Mode", 1.0f);
-    set (plugin, "slot1InjectLink", 1.0f);
-    set (plugin, "lfo1Sync", 1.0f);
+    setParam (plugin, "slot1Mode", 1.0f);
+    setParam (plugin, "slot1InjectLink", 1.0f);
+    setParam (plugin, "lfo1Sync", 1.0f);
 
     OpenEditor open (plugin);
     auto& editor = *open.editor;
@@ -242,7 +230,7 @@ TEST_CASE ("Controls follow the parameters and set them", "[editor]")
         auto* knob = dynamic_cast<ui::Knob*> (findById (editor, "slot4PosMs"));
         REQUIRE (knob != nullptr);
 
-        set (plugin, "slot4PosMs", 3.5f);
+        setParam (plugin, "slot4PosMs", 3.5f);
         CHECK (std::abs (knob->getSlider().getValue() - 3.5) < 1.0e-4);
 
         knob->getSlider().setValue (-7.0, juce::sendNotificationSync);
@@ -260,7 +248,7 @@ TEST_CASE ("Controls follow the parameters and set them", "[editor]")
         box.setSelectedItemIndex (2, juce::sendNotificationSync);
         CHECK (juce::roundToInt (plugin.apvts.getRawParameterValue (params::id::lookback)->load()) == 2);
 
-        set (plugin, params::id::lookback, 1.0f);
+        setParam (plugin, params::id::lookback, 1.0f);
         CHECK (box.getSelectedItemIndex() == 1);
     }
 
@@ -269,7 +257,7 @@ TEST_CASE ("Controls follow the parameters and set them", "[editor]")
         auto* toggle = dynamic_cast<juce::Button*> (findById (editor, params::id::bypass));
         REQUIRE (toggle != nullptr);
 
-        set (plugin, params::id::bypass, 1.0f);
+        setParam (plugin, params::id::bypass, 1.0f);
         CHECK (toggle->getToggleState());
 
         toggle->triggerClick();
@@ -814,17 +802,17 @@ TEST_CASE ("Editor layout screenshot", "[.layoutshot]")
     PluginProcessor plugin;
     plugin.prepareToPlay (48000.0, 512);
 
-    set (plugin, "slot2On", 1.0f);
-    set (plugin, "slot2PosMs", 0.4f);
-    set (plugin, "slot2InjectMs", 1.0f);
-    set (plugin, "slot3On", 1.0f);
-    set (plugin, "slot3PosMs", -1.2f);
-    set (plugin, "slot3Mode", 0.0f);
-    set (plugin, "slot3InjectLink", 1.0f);
-    set (plugin, "slot4Mode", 1.0f);
-    set (plugin, "slot1Lfo1Depth", 12.0f);
-    set (plugin, "lfo2Sync", 1.0f);
-    set (plugin, params::id::lookback, 1.0f);
+    setParam (plugin, "slot2On", 1.0f);
+    setParam (plugin, "slot2PosMs", 0.4f);
+    setParam (plugin, "slot2InjectMs", 1.0f);
+    setParam (plugin, "slot3On", 1.0f);
+    setParam (plugin, "slot3PosMs", -1.2f);
+    setParam (plugin, "slot3Mode", 0.0f);
+    setParam (plugin, "slot3InjectLink", 1.0f);
+    setParam (plugin, "slot4Mode", 1.0f);
+    setParam (plugin, "slot1Lfo1Depth", 12.0f);
+    setParam (plugin, "lfo2Sync", 1.0f);
+    setParam (plugin, params::id::lookback, 1.0f);
 
     OpenEditor open (plugin);
     juce::AudioBuffer<float> buffer (2, 512);
@@ -1051,7 +1039,7 @@ TEST_CASE ("The preset row shows the name and the modified flag", "[editor][pres
     CHECK_FALSE (bar.isShownModified());
     CHECK (bar.getNameBox().getTitle() == "Preset: Init");
 
-    set (plugin, "mix", 40.0f);
+    setParam (plugin, "mix", 40.0f);
     bar.refresh();
     CHECK (bar.isShownModified());
     CHECK (bar.getNameBox().getTitle() == "Preset: Init (modified)");
@@ -1278,7 +1266,7 @@ TEST_CASE ("Save As writes a user preset and makes it current", "[editor][preset
     auto& editor = *open.editor;
     auto& bar = presetBarOf (editor);
 
-    set (plugin, "mix", 35.0f);
+    setParam (plugin, "mix", 35.0f);
     bar.handleMoreMenuResult (ui::PresetBar::saveAsItem);
 
     auto& dialog = topOverlay<ui::PresetNameDialog> (editor);
@@ -1398,7 +1386,7 @@ TEST_CASE ("Save As asks before replacing and Cancel goes back to the dialog", "
     auto& editor = *open.editor;
     auto& bar = presetBarOf (editor);
 
-    set (plugin, "mix", 65.0f);
+    setParam (plugin, "mix", 65.0f);
     bar.openSaveAs();
     auto& dialog = topOverlay<ui::PresetNameDialog> (editor);
     dialog.getNameEditor().setText ("Taken", true);
@@ -1435,7 +1423,7 @@ TEST_CASE ("Save overwrites a user preset and opens Save As on a factory preset"
     auto& bar = presetBarOf (editor);
 
     bar.load (Identity::user ("Mine", "Mine.wrpreset"));
-    set (plugin, "mix", 75.0f);
+    setParam (plugin, "mix", 75.0f);
     CHECK (plugin.isPresetModified());
 
     bar.getSaveButton().triggerClick();
@@ -1461,7 +1449,7 @@ TEST_CASE ("Rename renames the file and keeps the modified flag", "[editor][pres
     auto& bar = presetBarOf (editor);
 
     bar.load (Identity::user ("Old", "Old.wrpreset"));
-    set (plugin, "mix", 55.0f);
+    setParam (plugin, "mix", 55.0f);
 
     SECTION ("A new name")
     {
@@ -1593,7 +1581,7 @@ TEST_CASE ("Export writes the current sound and leaves the preset as it was", "[
 
     SECTION ("A modified factory preset")
     {
-        set (plugin, "mix", 45.0f);
+        setParam (plugin, "mix", 45.0f);
         bar.exportTo (target);
 
         const auto file = target.withFileExtension (".wrpreset");
@@ -1609,7 +1597,7 @@ TEST_CASE ("Export writes the current sound and leaves the preset as it was", "[
     SECTION ("A user preset keeps its author and comment")
     {
         bar.load (Identity::user ("Mine", "Mine.wrpreset"));
-        set (plugin, "mix", 45.0f);
+        setParam (plugin, "mix", 45.0f);
         bar.exportTo (target);
 
         const auto xml = presets::readFile (target.withFileExtension (".wrpreset"));

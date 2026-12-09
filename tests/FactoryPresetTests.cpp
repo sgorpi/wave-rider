@@ -3,6 +3,8 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+#include "helpers/ParameterHelpers.h"
+
 #include <PluginProcessor.h>
 #include <catch2/catch_test_macros.hpp>
 #include <presets/PresetFile.h>
@@ -21,7 +23,6 @@ namespace
 {
     using presets::Identity;
 
-    constexpr int numPresetParameters = 124; // every parameter except bypass
 
     /** Change this together with the files in presets/factory/. */
     constexpr size_t factoryPresetCount = 23;
