@@ -5,7 +5,6 @@
 
 #include "PresetBar.h"
 
-#include "../PluginProcessor.h"
 #include "OceanLookAndFeel.h"
 
 namespace ui
@@ -19,7 +18,7 @@ namespace ui
         class PresetMenuItem : public juce::PopupMenu::CustomComponent,
                                public juce::SettableTooltipClient
         {
-        public:
+          public:
             PresetMenuItem (const juce::String& itemText, const juce::String& comment)
                 : juce::PopupMenu::CustomComponent (true),
                   text (itemText)
@@ -38,7 +37,7 @@ namespace ui
                 getLookAndFeel().drawPopupMenuItem (g, getLocalBounds(), false, true, isItemHighlighted(), menuItem != nullptr && menuItem->isTicked, false, text, {}, nullptr, nullptr);
             }
 
-        private:
+          private:
             juce::String text;
         };
 
@@ -143,16 +142,14 @@ namespace ui
         const auto size = juce::jmin (area.getWidth(), area.getHeight()) * 0.34f;
         const auto direction = icon == Icon::next ? 1.0f : -1.0f;
         juce::Path triangle;
-        triangle.addTriangle (centre.x + direction * size * 0.55f, centre.y,
-            centre.x - direction * size * 0.45f, centre.y - size * 0.6f,
-            centre.x - direction * size * 0.45f, centre.y + size * 0.6f);
+        triangle.addTriangle (centre.x + direction * size * 0.55f, centre.y, centre.x - direction * size * 0.45f, centre.y - size * 0.6f, centre.x - direction * size * 0.45f, centre.y + size * 0.6f);
         g.fillPath (triangle);
     }
 
     //==============================================================================
-    PresetBar::PresetBar (PluginProcessor& p, OverlayHost& overlayHost)
-        : processor (p),
-          library (p.presetLibrary),
+    PresetBar::PresetBar (presets::CurrentPreset& currentPreset, PresetLibrary& presetLibrary, OverlayHost& overlayHost)
+        : current (currentPreset),
+          library (presetLibrary),
           host (overlayHost)
     {
         previousButton.setTooltip ("Previous preset");
@@ -197,29 +194,13 @@ namespace ui
     }
 
     //==============================================================================
-    presets::Identity PresetBar::getShownIdentity() const
-    {
-        if (requested.has_value() && processor.isPresetLoadPending())
-            return *requested;
-
-        return processor.getPresetIdentity();
-    }
-
-    bool PresetBar::isShownModified() const
-    {
-        return ! (requested.has_value() && processor.isPresetLoadPending()) && processor.isPresetModified();
-    }
-
     void PresetBar::refresh()
     {
-        if (requested.has_value() && ! processor.isPresetLoadPending())
-            requested.reset();
+        const auto identity = current.getShownIdentity();
+        const auto modified = current.isShownModified();
+        const auto identityChanged = !shownOnce || !(identity == shownIdentity);
 
-        const auto identity = getShownIdentity();
-        const auto modified = isShownModified();
-        const auto identityChanged = ! shownOnce || ! (identity == shownIdentity);
-
-        if (! identityChanged && modified == shownModified)
+        if (!identityChanged && modified == shownModified)
             return;
 
         if (identityChanged)
@@ -236,28 +217,30 @@ namespace ui
     }
 
     //==============================================================================
+    void PresetBar::notifyNotLoaded (const presets::Identity& identity)
+    {
+        notify ("Preset not loaded", quoted (identity.name) + " could not be read. Its file may have been moved, renamed or changed.");
+    }
+
+    // With audio running the current preset is still the old one until the
+    // dip is silent; the row shows the new one straight away.
+
     void PresetBar::load (const presets::Identity& identity)
     {
-        if (! processor.loadPreset (identity))
-        {
-            notify ("Preset not loaded", quoted (identity.name) + " could not be read. Its file may have been moved, renamed or changed.");
-            return;
-        }
-
-        // With audio running the processor still shows the old preset until
-        // the dip is silent; the row shows the new one straight away.
-        if (processor.isPresetLoadPending())
-            requested = identity;
-        else
-            requested.reset();
+        if (!current.load (identity))
+            notifyNotLoaded (identity);
 
         refresh();
     }
 
     void PresetBar::step (int delta)
     {
-        if (const auto entry = library.step (getShownIdentity(), delta))
-            load (entry->identity);
+        const auto result = current.step (delta);
+
+        if (result.failed)
+            notifyNotLoaded (result.target);
+
+        refresh();
     }
 
     void PresetBar::loadInit()
@@ -267,22 +250,17 @@ namespace ui
 
     void PresetBar::save()
     {
-        // The processor's identity, not the shown one: it goes with the values.
-        const auto current = processor.getPresetIdentity();
+        // The current identity, not the shown one: it goes with the values.
+        const auto identity = current.getIdentity();
 
-        if (! library.canSave (current))
+        if (!library.canSave (identity))
         {
             openSaveAs();
             return;
         }
 
-        presets::Metadata metadata;
-        metadata.name = current.name;
-
-        if (library.save (current, *processor.createPresetXml (metadata)))
-            processor.presetSaved (current);
-        else
-            notify ("Preset not saved", "Could not write " + quoted (current.name) + " to the preset folder.");
+        if (!current.save())
+            notify ("Preset not saved", "Could not write " + quoted (identity.name) + " to the preset folder.");
 
         refresh();
     }
@@ -297,14 +275,14 @@ namespace ui
 
     void PresetBar::openSaveAs()
     {
-        const auto current = processor.getPresetIdentity();
+        const auto identity = current.getIdentity();
 
         PresetNameDialog::Fields fields;
-        fields.name = current.name;
+        fields.name = identity.name;
         fields.author = library.getLastAuthor();
-        fields.folder = folderOf (current);
+        fields.folder = folderOf (identity);
 
-        if (const auto metadata = library.readMetadata (current))
+        if (const auto metadata = library.readMetadata (identity))
             fields.comment = metadata->comment;
 
         auto dialog = std::make_unique<PresetNameDialog> (PresetNameDialog::Mode::saveAs, fields, library.getUserSubfolders());
@@ -330,11 +308,7 @@ namespace ui
 
     void PresetBar::finishSaveAs (const PresetNameDialog::Fields& fields)
     {
-        const auto xml = processor.createPresetXml ({});
-
-        if (const auto identity = library.saveAs (*xml, fields.name, fields.author, fields.comment, fields.folder))
-            processor.presetSaved (*identity);
-        else
+        if (!current.saveAs (fields.name, fields.author, fields.comment, fields.folder))
             notify ("Preset not saved", "Could not write " + quoted (PresetLibrary::legalName (fields.name)) + " to the preset folder.");
 
         refresh();
@@ -342,64 +316,62 @@ namespace ui
 
     void PresetBar::openRename()
     {
-        const auto current = processor.getPresetIdentity();
+        const auto identity = current.getIdentity();
 
-        if (! library.canSave (current))
+        if (!library.canSave (identity))
             return;
 
         PresetNameDialog::Fields fields;
-        fields.name = current.name;
+        fields.name = identity.name;
 
         auto dialog = std::make_unique<PresetNameDialog> (PresetNameDialog::Mode::rename, fields, juce::StringArray());
         auto* d = dialog.get();
 
         d->onCancel = [this, d] { host.closeOverlay (*d); };
-        d->onConfirm = [this, d, current] (const PresetNameDialog::Fields& chosen) {
+        d->onConfirm = [this, d, identity] (const PresetNameDialog::Fields& chosen) {
             const auto newName = PresetLibrary::legalName (chosen.name);
 
-            if (newName == current.name)
+            if (newName == identity.name)
             {
                 host.closeOverlay (*d);
                 return;
             }
 
-            if (library.renameWouldReplace (current, newName))
+            if (library.renameWouldReplace (identity, newName))
             {
-                ask ("Replace preset", quoted (newName) + " exists. Replace?", "Replace", [this, d, current, newName] {
+                ask ("Replace preset", quoted (newName) + " exists. Replace?", "Replace", [this, d, oldName = identity.name, newName] {
                     host.closeOverlay (*d);
-                    finishRename (current, newName);
+                    finishRename (oldName, newName);
                 });
                 return;
             }
 
             host.closeOverlay (*d);
-            finishRename (current, newName);
+            finishRename (identity.name, newName);
         };
 
         host.showOverlay (std::move (dialog));
     }
 
-    void PresetBar::finishRename (const presets::Identity& current, const juce::String& newName)
+    void PresetBar::finishRename (const juce::String& oldName, const juce::String& newName)
     {
-        if (const auto identity = library.rename (current, newName))
-            processor.presetRenamed (*identity);
-        else
-            notify ("Preset not renamed", "Could not rename " + quoted (current.name) + ".");
+        if (!current.rename (newName))
+            notify ("Preset not renamed", "Could not rename " + quoted (oldName) + ".");
 
         refresh();
     }
 
     void PresetBar::openDelete()
     {
-        const auto current = processor.getPresetIdentity();
+        const auto identity = current.getIdentity();
 
-        if (! library.canSave (current))
+        if (!library.canSave (identity))
             return;
 
-        ask ("Delete preset", "Delete " + quoted (current.name) + "?", "Delete", [this, current] {
+        ask ("Delete preset", "Delete " + quoted (identity.name) + "?", "Delete", [this, name = identity.name] {
             // The sound stays loaded and the name keeps showing; Save then acts as Save As.
-            if (! library.remove (current))
-                notify ("Preset not deleted", "Could not delete " + quoted (current.name) + ".");
+            if (!current.remove())
+                notify ("Preset not deleted", "Could not delete " + quoted (name) + ".");
 
             refresh();
         });
@@ -439,9 +411,8 @@ namespace ui
 
     void PresetBar::openExport()
     {
-        const auto current = processor.getPresetIdentity();
         const auto start = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                               .getChildFile (PresetLibrary::legalName (current.name) + presets::fileExtension);
+                               .getChildFile (PresetLibrary::legalName (current.getIdentity().name) + presets::fileExtension);
 
         chooser = std::make_unique<juce::FileChooser> ("Export preset", start, "*" + presets::fileExtension);
 
@@ -456,24 +427,7 @@ namespace ui
 
     void PresetBar::exportTo (const juce::File& file)
     {
-        // The current sound under the current name, modified or not. The
-        // current preset and its `*` stay as they are.
-        const auto current = processor.getPresetIdentity();
-
-        presets::Metadata metadata;
-        metadata.name = current.name;
-        metadata.author = library.getLastAuthor();
-
-        if (current.source == presets::Source::user)
-        {
-            if (const auto stored = library.readMetadata (current))
-            {
-                metadata.author = stored->author;
-                metadata.comment = stored->comment;
-            }
-        }
-
-        if (! library.exportTo (file, *processor.createPresetXml (metadata)))
+        if (!current.exportTo (file))
             notify ("Preset not exported", "Could not write " + file.getFullPathName() + ".");
     }
 
@@ -489,14 +443,14 @@ namespace ui
     juce::PopupMenu PresetBar::createPresetMenu()
     {
         menuEntries = library.getAllPresets();
-        const auto current = getShownIdentity();
+        const auto shown = current.getShownIdentity();
 
         juce::PopupMenu menu;
 
         // Adds entry `i`; true if it is the current preset.
-        const auto addEntry = [this, &current] (juce::PopupMenu& m, size_t i) {
+        const auto addEntry = [this, &shown] (juce::PopupMenu& m, size_t i) {
             const auto& entry = menuEntries[i];
-            const auto ticked = entry.identity.refersTo (current);
+            const auto ticked = entry.identity.refersTo (shown);
 
             juce::PopupMenu::Item item;
             item.itemID = (int) i + 1;
@@ -564,13 +518,12 @@ namespace ui
 
     juce::PopupMenu PresetBar::createMoreMenu()
     {
-        const auto current = processor.getPresetIdentity();
         const auto available = library.isAvailable();
-        const auto isUserFile = library.canSave (current);
+        const auto isUserFile = library.canSave (current.getIdentity());
 
         juce::PopupMenu menu;
 
-        if (! available)
+        if (!available)
         {
             menu.addSectionHeader ("Presets folder unavailable");
             menu.addSeparator();
@@ -592,14 +545,29 @@ namespace ui
     {
         switch (itemId)
         {
-            case saveAsItem: openSaveAs(); break;
-            case renameItem: openRename(); break;
-            case deleteItem: openDelete(); break;
-            case importItem: openImport(); break;
-            case exportItem: openExport(); break;
-            case showFolderItem: showPresetFolder(); break;
-            case initItem: loadInit(); break;
-            default: break;
+            case saveAsItem:
+                openSaveAs();
+                break;
+            case renameItem:
+                openRename();
+                break;
+            case deleteItem:
+                openDelete();
+                break;
+            case importItem:
+                openImport();
+                break;
+            case exportItem:
+                openExport();
+                break;
+            case showFolderItem:
+                showPresetFolder();
+                break;
+            case initItem:
+                loadInit();
+                break;
+            default:
+                break;
         }
     }
 

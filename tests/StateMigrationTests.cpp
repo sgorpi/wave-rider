@@ -162,7 +162,7 @@ TEST_CASE ("A version 1 preset keeps its LFO divisions", "[state][migration][pre
     const auto xml = presetWith ({ { "lfo1Division", oldIndex }, { "lfo2Division", otherIndex } }, version);
 
     PluginProcessor plugin;
-    REQUIRE (plugin.loadPreset (*xml, presets::Identity::factory ("Test")));
+    REQUIRE (plugin.currentPreset.load (*xml, presets::Identity::factory ("Test")));
 
     checkDivision (plugin, "lfo1Division", oldIndex);
     checkDivision (plugin, "lfo2Division", otherIndex);
@@ -185,7 +185,7 @@ TEST_CASE ("A current session or preset is not migrated", "[state][migration]")
     {
         const auto xml = presetWith ({ { "lfo1Division", index } }, PluginProcessor::stateVersion);
         PluginProcessor plugin;
-        REQUIRE (plugin.loadPreset (*xml, presets::Identity::factory ("Test")));
+        REQUIRE (plugin.currentPreset.load (*xml, presets::Identity::factory ("Test")));
         CHECK (getChoice (plugin, "lfo1Division") == index);
     }
 }
@@ -300,7 +300,7 @@ TEST_CASE ("A version 1 preset keeps its position modulation", "[state][migratio
 
     const auto xml = presetWith (version1Positions, version);
     PluginProcessor plugin;
-    REQUIRE (plugin.loadPreset (*xml, presets::Identity::factory ("Test")));
+    REQUIRE (plugin.currentPreset.load (*xml, presets::Identity::factory ("Test")));
     checkPositions (plugin);
 }
 

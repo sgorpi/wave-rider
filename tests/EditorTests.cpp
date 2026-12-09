@@ -80,7 +80,7 @@ namespace
     bool isShowing (juce::Component& c)
     {
         for (auto* p = &c; p->getParentComponent() != nullptr; p = p->getParentComponent())
-            if (! p->isVisible())
+            if (!p->isVisible())
                 return false;
 
         return true;
@@ -853,9 +853,7 @@ TEST_CASE ("Editor layout screenshot", "[.layoutshot]")
             // Rename needs a user preset; a throwaway root holds one.
             const auto root = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("WaveRiderScreenshot", {});
             plugin.presetLibrary.setRootFolder (root);
-            const auto identity = plugin.presetLibrary.saveAs (*plugin.createPresetXml ({}), "Tidal Flange", "Sgorpi", {}, {});
-            REQUIRE (identity.has_value());
-            plugin.presetSaved (*identity); // current at once, without waiting for the dip
+            REQUIRE (plugin.currentPreset.saveAs ("Tidal Flange", "Sgorpi", {}, {}));
             bar.openRename();
             root.deleteRecursively();
         }
@@ -1035,17 +1033,17 @@ TEST_CASE ("The preset row shows the name and the modified flag", "[editor][pres
     OpenEditor open (plugin);
     auto& bar = presetBarOf (*open.editor);
 
-    CHECK (bar.getShownIdentity().name == "Init");
-    CHECK_FALSE (bar.isShownModified());
+    CHECK (plugin.currentPreset.getShownIdentity().name == "Init");
+    CHECK_FALSE (plugin.currentPreset.isShownModified());
     CHECK (bar.getNameBox().getTitle() == "Preset: Init");
 
     setParam (plugin, "mix", 40.0f);
     bar.refresh();
-    CHECK (bar.isShownModified());
+    CHECK (plugin.currentPreset.isShownModified());
     CHECK (bar.getNameBox().getTitle() == "Preset: Init (modified)");
 
     // The timer follows on its own.
-    plugin.loadInit();
+    plugin.currentPreset.loadInit();
     juce::MessageManager::getInstance()->runDispatchLoopUntil (250);
     CHECK_FALSE (bar.getNameBox().getTitle().contains ("modified"));
 }
@@ -1063,7 +1061,7 @@ TEST_CASE ("Previous and next walk the preset list and wrap around", "[editor][p
     auto& bar = presetBarOf (*open.editor);
 
     const auto current = [&plugin] {
-        const auto identity = plugin.getPresetIdentity();
+        const auto identity = plugin.currentPreset.getIdentity();
         return identity.source == presets::Source::user ? identity.path : identity.name;
     };
 
@@ -1104,7 +1102,7 @@ TEST_CASE ("Previous and next walk the preset list and wrap around", "[editor][p
     click (bar.getPreviousButton());
     CHECK (current() == "Flange 10.wrpreset");
 
-    CHECK_FALSE (plugin.isPresetModified());
+    CHECK_FALSE (plugin.currentPreset.isModified());
     CHECK (overlayCount (*open.editor) == 0);
 }
 
@@ -1124,7 +1122,7 @@ TEST_CASE ("A preset whose file is gone is not loaded and says so", "[editor][pr
     REQUIRE (gone != nullptr);
     bar.handlePresetMenuResult (gone->id);
 
-    CHECK (plugin.getPresetIdentity().name == "Init");
+    CHECK (plugin.currentPreset.getIdentity().name == "Init");
     auto& note = topOverlay<ui::MessageDialog> (*open.editor);
     CHECK (note.getMessage().contains ("'Gone'"));
     CHECK_FALSE (note.hasCancelButton());
@@ -1153,12 +1151,12 @@ TEST_CASE ("The preset menu has Factory and User headings and ticks the current 
         CHECK ((lines[1].text == "Init" && lines[1].ticked));
 
         for (size_t i = 1; i < numFactory; ++i)
-            CHECK ((lines[i + 1].text == factory[(int) i] && ! lines[i + 1].ticked && ! lines[i + 1].header));
+            CHECK ((lines[i + 1].text == factory[(int) i] && !lines[i + 1].ticked && !lines[i + 1].header));
 
         const auto& userHeader = lines[numFactory + 1];
         const auto& empty = lines[numFactory + 2];
         CHECK ((userHeader.header && userHeader.text == "User"));
-        CHECK ((empty.text == "No user presets yet" && ! empty.enabled));
+        CHECK ((empty.text == "No user presets yet" && !empty.enabled));
 
         bar.handlePresetMenuResult (empty.id); // can't be chosen, but must do nothing
         CHECK (overlayCount (*open.editor) == 0);
@@ -1198,7 +1196,7 @@ TEST_CASE ("The preset menu has Factory and User headings and ticks the current 
 
         // Choosing an item loads it; the menu then ticks it and its folders.
         bar.handlePresetMenuResult (deeper[0].id);
-        CHECK (plugin.getPresetIdentity().path == "Bass/Sub/Deeper.wrpreset");
+        CHECK (plugin.currentPreset.getIdentity().path == "Bass/Sub/Deeper.wrpreset");
         CHECK (mixOf (plugin) == 40.0f);
 
         const auto after = linesOf (bar.createPresetMenu());
@@ -1240,7 +1238,7 @@ TEST_CASE ("The more menu offers Rename and Delete for user presets only", "[edi
     SECTION ("Init in the more menu loads Init")
     {
         bar.handleMoreMenuResult (ui::PresetBar::initItem);
-        CHECK (plugin.getPresetIdentity().name == "Init");
+        CHECK (plugin.currentPreset.getIdentity().name == "Init");
         CHECK (mixOf (plugin) == 100.0f);
     }
 
@@ -1294,10 +1292,10 @@ TEST_CASE ("Save As writes a user preset and makes it current", "[editor][preset
 
     CHECK (overlayCount (editor) == 0);
 
-    const auto identity = plugin.getPresetIdentity();
+    const auto identity = plugin.currentPreset.getIdentity();
     CHECK (identity.source == presets::Source::user);
     CHECK (identity.path == "Bass/" + PresetLibrary::legalName ("Low: Tide") + ".wrpreset");
-    CHECK_FALSE (plugin.isPresetModified());
+    CHECK_FALSE (plugin.currentPreset.isModified());
 
     const auto file = root.presets().getChildFile (identity.path);
     REQUIRE (file.existsAsFile());
@@ -1409,8 +1407,8 @@ TEST_CASE ("Save As asks before replacing and Cancel goes back to the dialog", "
 
     CHECK (overlayCount (editor) == 0);
     CHECK (mixOf (existing) == 65.0f);
-    CHECK (plugin.getPresetIdentity().path == "Taken.wrpreset");
-    CHECK_FALSE (plugin.isPresetModified());
+    CHECK (plugin.currentPreset.getIdentity().path == "Taken.wrpreset");
+    CHECK_FALSE (plugin.currentPreset.isModified());
 }
 
 TEST_CASE ("Save overwrites a user preset and opens Save As on a factory preset", "[editor][presetui]")
@@ -1424,14 +1422,14 @@ TEST_CASE ("Save overwrites a user preset and opens Save As on a factory preset"
 
     bar.load (Identity::user ("Mine", "Mine.wrpreset"));
     setParam (plugin, "mix", 75.0f);
-    CHECK (plugin.isPresetModified());
+    CHECK (plugin.currentPreset.isModified());
 
     bar.getSaveButton().triggerClick();
     settle();
     CHECK (overlayCount (editor) == 0);
     CHECK (mixOf (file) == 75.0f);
-    CHECK (plugin.presetLibrary.readMetadata (plugin.getPresetIdentity())->comment == "Kept");
-    CHECK_FALSE (plugin.isPresetModified());
+    CHECK (plugin.presetLibrary.readMetadata (plugin.currentPreset.getIdentity())->comment == "Kept");
+    CHECK_FALSE (plugin.currentPreset.isModified());
 
     bar.loadInit();
     bar.save();
@@ -1467,8 +1465,8 @@ TEST_CASE ("Rename renames the file and keeps the modified flag", "[editor][pres
         const auto renamed = root.presets().getChildFile ("New.wrpreset");
         REQUIRE (renamed.existsAsFile());
         CHECK (mixOf (renamed) == 20.0f); // the sound was not saved
-        CHECK (plugin.getPresetIdentity().path == "New.wrpreset");
-        CHECK (plugin.isPresetModified());
+        CHECK (plugin.currentPreset.getIdentity().path == "New.wrpreset");
+        CHECK (plugin.currentPreset.isModified());
     }
 
     SECTION ("A taken name asks first")
@@ -1485,7 +1483,7 @@ TEST_CASE ("Rename renames the file and keeps the modified flag", "[editor][pres
         CHECK (overlayCount (editor) == 0);
         CHECK_FALSE (file.exists());
         CHECK (mixOf (root.presets().getChildFile ("Other.wrpreset")) == 20.0f);
-        CHECK (plugin.getPresetIdentity().name == "Other");
+        CHECK (plugin.currentPreset.getIdentity().name == "Other");
     }
 
     settle();
@@ -1524,7 +1522,7 @@ TEST_CASE ("Delete moves the preset to the trash and Save then acts as Save As",
 
         // The sound and the name stay.
         bar.refresh();
-        CHECK (bar.getShownIdentity().name == "Doomed");
+        CHECK (plugin.currentPreset.getShownIdentity().name == "Doomed");
         CHECK (mixOf (plugin) == 20.0f);
 
         bar.save();
@@ -1557,7 +1555,7 @@ TEST_CASE ("Import copies presets into the user folder and reports a summary", "
     CHECK (root.presets().getChildFile ("Shared (2).wrpreset").existsAsFile());
 
     // Import does not load anything.
-    CHECK (plugin.getPresetIdentity().name == "Init");
+    CHECK (plugin.currentPreset.getIdentity().name == "Init");
     CHECK (mixOf (plugin) == 100.0f);
 
     note.confirm();
@@ -1607,7 +1605,7 @@ TEST_CASE ("Export writes the current sound and leaves the preset as it was", "[
         CHECK (xml->getStringAttribute ("comment") == "My comment");
     }
 
-    CHECK (plugin.isPresetModified());
+    CHECK (plugin.currentPreset.isModified());
     CHECK (overlayCount (*open.editor) == 0);
 }
 
@@ -1647,7 +1645,7 @@ TEST_CASE ("With audio running the row shows the preset being loaded", "[editor]
                     buffer.setSample (ch, i, 0.25f * std::sin ((float) (b * 128 + i) * 0.05f));
 
             plugin.processBlock (buffer, midi);
-            plugin.servicePresetLoad();
+            plugin.currentPreset.service();
         }
     };
 
@@ -1659,21 +1657,21 @@ TEST_CASE ("With audio running the row shows the preset being loaded", "[editor]
     // first. Backwards from Init, so the factory set doesn't matter: ◀ on
     // Init goes to the last user preset.
     bar.step (-1);
-    REQUIRE (plugin.isPresetLoadPending());
-    CHECK (plugin.getPresetIdentity().name == "Init");
-    CHECK (bar.getShownIdentity().name == "B");
-    CHECK_FALSE (bar.isShownModified());
+    REQUIRE (plugin.currentPreset.isLoadPending());
+    CHECK (plugin.currentPreset.getIdentity().name == "Init");
+    CHECK (plugin.currentPreset.getShownIdentity().name == "B");
+    CHECK_FALSE (plugin.currentPreset.isShownModified());
 
     bar.step (-1);
-    CHECK (bar.getShownIdentity().name == "A");
+    CHECK (plugin.currentPreset.getShownIdentity().name == "A");
 
     play (100);
-    REQUIRE_FALSE (plugin.isPresetLoadPending());
+    REQUIRE_FALSE (plugin.currentPreset.isLoadPending());
     bar.refresh();
-    CHECK (plugin.getPresetIdentity().name == "A");
-    CHECK (bar.getShownIdentity().name == "A");
+    CHECK (plugin.currentPreset.getIdentity().name == "A");
+    CHECK (plugin.currentPreset.getShownIdentity().name == "A");
     CHECK (mixOf (plugin) == 20.0f);
-    CHECK_FALSE (plugin.isPresetModified());
+    CHECK_FALSE (plugin.currentPreset.isModified());
 }
 
 TEST_CASE ("Opening and closing the editor with overlays open leaks nothing", "[editor][presetui]")

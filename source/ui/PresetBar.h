@@ -5,10 +5,9 @@
 
 #pragma once
 
+#include "../presets/CurrentPreset.h"
 #include "../presets/PresetLibrary.h"
 #include "PresetDialogs.h"
-
-class PluginProcessor;
 
 namespace ui
 {
@@ -16,9 +15,10 @@ namespace ui
 
             [◀] [ Tidal Flange*  ▾ ] [▶] [Save] [⋯]
 
-        docs/presets.md, "Librarian controls", is the contract. The library
-        does the file work and the processor the loading; this row turns
-        clicks into those calls and shows the overlays through `host`.
+        docs/presets.md, "Librarian controls", is the contract. The current
+        preset does the loading and saving, and the library answers the
+        dialogs' questions; this row turns clicks into those calls and shows
+        the overlays through `host`.
 
         Every action is a public function, so the tests can drive the row
         without native file choosers or popup menus.
@@ -26,15 +26,14 @@ namespace ui
     class PresetBar : public juce::Component,
                       private juce::Timer
     {
-    public:
-        PresetBar (PluginProcessor& processor, OverlayHost& host);
+      public:
+        PresetBar (presets::CurrentPreset& current, PresetLibrary& library, OverlayHost& host);
         ~PresetBar() override;
 
         void resized() override;
 
         /** Item IDs of the ⋯ menu. */
-        enum MoreItem
-        {
+        enum MoreItem {
             saveAsItem = 1,
             renameItem,
             deleteItem,
@@ -75,12 +74,7 @@ namespace ui
         const std::vector<PresetLibrary::Entry>& getMenuEntries() const noexcept { return menuEntries; }
 
         //==============================================================================
-        /** The preset the row shows: the one being loaded while a load waits
-            for the dip, else the processor's. */
-        presets::Identity getShownIdentity() const;
-        bool isShownModified() const;
-
-        /** Polls the processor for the name and `*`; the timer calls it too. */
+        /** Polls the current preset for the name and `*`; the timer calls it too. */
         void refresh();
 
         // For the tests.
@@ -90,17 +84,17 @@ namespace ui
         juce::Button& getSaveButton() noexcept { return saveButton; }
         juce::Button& getMoreButton() noexcept { return moreButton; }
 
-    private:
+      private:
         /** The name, with `*` in the accent colour while modified. Clicking
             it opens the preset menu. */
         class NameBox : public juce::Button
         {
-        public:
+          public:
             NameBox();
             void setShown (const juce::String& name, bool modified);
             void paintButton (juce::Graphics&, bool isHighlighted, bool isDown) override;
 
-        private:
+          private:
             juce::String name;
             bool modified = false;
         };
@@ -108,9 +102,8 @@ namespace ui
         /** A small button that draws a shape instead of text. */
         class IconButton : public juce::Button
         {
-        public:
-            enum class Icon
-            {
+          public:
+            enum class Icon {
                 previous,
                 next,
                 more
@@ -119,7 +112,7 @@ namespace ui
             IconButton (const juce::String& name, Icon icon);
             void paintButton (juce::Graphics&, bool isHighlighted, bool isDown) override;
 
-        private:
+          private:
             Icon icon;
         };
 
@@ -135,12 +128,15 @@ namespace ui
         void ask (const juce::String& title, const juce::String& message, const juce::String& confirmText, std::function<void()> action);
 
         void finishSaveAs (const PresetNameDialog::Fields& fields);
-        void finishRename (const presets::Identity& current, const juce::String& newName);
+        void finishRename (const juce::String& oldName, const juce::String& newName);
+
+        /** The note for a preset that could not be read. */
+        void notifyNotLoaded (const presets::Identity& identity);
 
         /** The preset's folder, for a user preset; empty otherwise. */
         static juce::String folderOf (const presets::Identity& identity);
 
-        PluginProcessor& processor;
+        presets::CurrentPreset& current;
         PresetLibrary& library;
         OverlayHost& host;
 
@@ -150,7 +146,6 @@ namespace ui
         juce::TextButton saveButton { "Save" };
         IconButton moreButton { "More preset actions", IconButton::Icon::more };
 
-        std::optional<presets::Identity> requested; // a load waiting for the dip
         std::vector<PresetLibrary::Entry> menuEntries; // as the last preset menu listed them
         std::unique_ptr<juce::FileChooser> chooser;
         std::unique_ptr<juce::TooltipWindow> menuTooltips; // the menu is a window of its own

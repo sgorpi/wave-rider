@@ -50,75 +50,43 @@ namespace
     const std::vector<Draft>& drafts()
     {
         static const std::vector<Draft> list {
-            { "Soft Focus", "Rounds the edges off without delay against the dry.",
-                { { "lookback", "5 ms" }, { "polyDegree", 2 }, { "polyWindowMs", 6 }, { "slot1PosMs", -3 }, { "slot1InjectLink", true } } },
+            { "Soft Focus", "Rounds the edges off without delay against the dry.", { { "lookback", "5 ms" }, { "polyDegree", 2 }, { "polyWindowMs", 6 }, { "slot1PosMs", -3 }, { "slot1InjectLink", true } } },
 
-            { "Warm Blur", "Dark and thick.",
-                { { "polyDegree", 0 }, { "polyWindowMs", 1.5 }, { "evalDriveDb", 6 }, { "evalGritType", "Bias" }, { "evalGrit", 15 } } },
+            { "Warm Blur", "Dark and thick.", { { "polyDegree", 0 }, { "polyWindowMs", 1.5 }, { "evalDriveDb", 6 }, { "evalGritType", "Bias" }, { "evalGrit", 15 } } },
 
-            { "Presence Push", "Subtle edge and air.",
-                { { "polyDegree", 2 }, { "polyWindowMs", 3 }, { "slot1PosMs", 0.3 }, { "mix", 60 } } },
+            { "Presence Push", "Subtle edge and air.", { { "polyDegree", 2 }, { "polyWindowMs", 3 }, { "slot1PosMs", 0.3 }, { "mix", 60 } } },
 
-            { "Future Splatter", "Predictive distortion that follows how fast the input moves.",
-                { { "polyDegree", 4 }, { "polyWindowMs", 1.5 }, { "slot1PosMs", 1.5 }, { "hardClipOn", true }, { "hardClipDb", -3 },
-                    { "outputGainDb", -6 } } },
+            { "Future Splatter", "Predictive distortion that follows how fast the input moves.", { { "polyDegree", 4 }, { "polyWindowMs", 1.5 }, { "slot1PosMs", 1.5 }, { "hardClipOn", true }, { "hardClipDb", -3 }, { "outputGainDb", -6 } } },
 
-            { "Spray Ahead", "Bright, unstable splatter.",
-                { { "polyDegree", 6 }, { "polyWindowMs", 0.8 }, { "slot1PosMs", 0.5 }, { "slot1GainDb", -6 }, { "slot2On", true },
-                    { "slot2PosMs", 3 }, { "slot2GainDb", -12 }, { "mix", 70 }, { "totalDriveDb", 12 }, { "hardClipOn", true },
-                    { "hardClipDb", -6 } } },
+            { "Spray Ahead", "Bright, unstable splatter.", { { "polyDegree", 6 }, { "polyWindowMs", 0.8 }, { "slot1PosMs", 0.5 }, { "slot1GainDb", -6 }, { "slot2On", true }, { "slot2PosMs", 3 }, { "slot2GainDb", -12 }, { "mix", 70 }, { "totalDriveDb", 12 }, { "hardClipOn", true }, { "hardClipDb", -6 } } },
 
-            { "Tidal Flange", "Slow flange shaped by the waveform.",
-                { { "polyDegree", 6 }, { "polyWindowMs", 5 }, { "lfo1RateHz", 0.15 }, { "lfo1Shape", "Triangle" }, { "slot2On", true },
-                    { "slot2PosMs", -2 }, { "slot2GainDb", -1 }, { "slot2Lfo1Depth", 3 } } },
+            { "Tidal Flange", "Slow flange shaped by the waveform.", { { "polyDegree", 6 }, { "polyWindowMs", 5 }, { "lfo1RateHz", 0.15 }, { "lfo1Shape", "Triangle" }, { "slot2On", true }, { "slot2PosMs", -2 }, { "slot2GainDb", -1 }, { "slot2Lfo1Depth", 3 } } },
 
-            { "Comb Breaker", "Stepping combs.",
-                { { "polyDegree", 7 }, { "polyWindowMs", 4 }, { "lfo2RateHz", 4 }, { "lfo2Shape", "Sample & Hold" }, { "slot2On", true },
-                    { "slot2PosMs", -1 }, { "slot2GainDb", -3 }, { "slot3On", true }, { "slot3PosMs", -2.5 }, { "slot3Invert", true },
-                    { "slot3GainDb", -3 }, { "slot3Lfo2Depth", 1 } } },
+            { "Comb Breaker", "Stepping combs.", { { "polyDegree", 7 }, { "polyWindowMs", 4 }, { "lfo2RateHz", 4 }, { "lfo2Shape", "Sample & Hold" }, { "slot2On", true }, { "slot2PosMs", -1 }, { "slot2GainDb", -3 }, { "slot3On", true }, { "slot3PosMs", -2.5 }, { "slot3Invert", true }, { "slot3GainDb", -3 }, { "slot3Lfo2Depth", 1 } } },
 
-            { "Formant Drift", "Vowel-like drift.",
-                { { "polyDegree", 5 }, { "slot1PosMs", 0.6 }, { "slot1Lfo1Depth", 1 }, { "lfo1RateHz", 0.1 }, { "outputGainDb", -3 } } },
+            { "Formant Drift", "Vowel-like drift.", { { "polyDegree", 5 }, { "slot1PosMs", 0.6 }, { "slot1Lfo1Depth", 1 }, { "lfo1RateHz", 0.1 }, { "outputGainDb", -3 } } },
 
-            { "Seasick", "Wide vibrato.",
-                { { "lfo1RateHz", 5 }, { "slot1InjectMs", 1.2 }, { "slot1InjectLfo1Depth", 5 } } },
+            { "Seasick", "Wide vibrato.", { { "lfo1RateHz", 5 }, { "slot1InjectMs", 1.2 }, { "slot1InjectLfo1Depth", 5 } } },
 
-            { "Doppler Pass", "A source passing by, back and forth.",
-                { { "lfo2RateHz", 0.15 }, { "slot1InjectMs", 25 }, { "slot1InjectLfo2Depth", 100 } } },
+            { "Doppler Pass", "A source passing by, back and forth.", { { "lfo2RateHz", 0.15 }, { "slot1InjectMs", 25 }, { "slot1InjectLfo2Depth", 100 } } },
 
-            { "Chorus Tide", "Chorus.",
-                { { "lfo1RateHz", 0.6 }, { "lfo2RateHz", 0.45 }, { "lfo2Shape", "Sine" }, { "slot1InjectMs", 8 }, { "slot1InjectLfo1Depth", 10 },
-                    { "slot1GainDb", -3 }, { "slot2On", true }, { "slot2InjectMs", 12 }, { "slot2InjectLfo2Depth", -10 }, { "slot2GainDb", -3 },
-                    { "mix", 50 } } },
+            { "Chorus Tide", "Chorus.", { { "lfo1RateHz", 0.6 }, { "lfo2RateHz", 0.45 }, { "lfo2Shape", "Sine" }, { "slot1InjectMs", 8 }, { "slot1InjectLfo1Depth", 10 }, { "slot1GainDb", -3 }, { "slot2On", true }, { "slot2InjectMs", 12 }, { "slot2InjectLfo2Depth", -10 }, { "slot2GainDb", -3 }, { "mix", 50 } } },
 
-            { "Note Comb", "Play a MIDI note: a comb tuned to it (notes above about 50 Hz).",
-                { { "polyDegree", 8 }, { "polyWindowMs", 20 }, { "slot2On", true }, { "slot2Mode", "Note" }, { "slot2PosCycles", -1 },
-                    { "slot2GainDb", -3 } } },
+            { "Note Comb", "Play a MIDI note: a comb tuned to it (notes above about 50 Hz).", { { "polyDegree", 8 }, { "polyWindowMs", 20 }, { "slot2On", true }, { "slot2Mode", "Note" }, { "slot2PosCycles", -1 }, { "slot2GainDb", -3 } } },
 
-            { "Note Seer", "Play MIDI notes: the prediction follows the pitch.",
-                { { "slot1Mode", "Note" }, { "slot1PosCycles", 0.25 }, { "glideMs", 150 }, { "outputGainDb", -6 } } },
+            { "Note Seer", "Play MIDI notes: the prediction follows the pitch.", { { "slot1Mode", "Note" }, { "slot1PosCycles", 0.25 }, { "glideMs", 150 }, { "outputGainDb", -6 } } },
 
-            { "Swell Seer", "Play MIDI notes: each note splashes, then settles.",
-                { { "slot1Mode", "Note" }, { "slot1PosCycles", 0.05 }, { "slot1EnvDepth", 5 }, { "envAttackMs", 5 }, { "envDecayMs", 400 },
-                    { "envSustain", 20 }, { "envReleaseMs", 300 }, { "outputGainDb", -6 } } },
+            { "Swell Seer", "Play MIDI notes: each note splashes, then settles.", { { "slot1Mode", "Note" }, { "slot1PosCycles", 0.05 }, { "slot1EnvDepth", 5 }, { "envAttackMs", 5 }, { "envDecayMs", 400 }, { "envSustain", 20 }, { "envReleaseMs", 300 }, { "outputGainDb", -6 } } },
 
-            { "Residue", "Clicks, noise and transients only.",
-                { { "wetMode", "Residual" }, { "outputGainDb", 12 } } },
+            { "Residue", "Clicks, noise and transients only.", { { "wetMode", "Residual" }, { "outputGainDb", 12 } } },
 
-            { "Click Harvest", "Transient grit.",
-                { { "wetMode", "Residual" }, { "polyDegree", 1 }, { "polyWindowMs", 5 }, { "totalDriveDb", 12 }, { "hardClipOn", true },
-                    { "hardClipDb", -6 }, { "outputGainDb", 6 } } },
+            { "Click Harvest", "Transient grit.", { { "wetMode", "Residual" }, { "polyDegree", 1 }, { "polyWindowMs", 5 }, { "totalDriveDb", 12 }, { "hardClipOn", true }, { "hardClipDb", -6 }, { "outputGainDb", 6 } } },
 
-            { "Fold Tide", "Moving foldback.",
-                { { "evalDriveDb", 12 }, { "evalGritType", "Foldback" }, { "evalGrit", 10 }, { "slot1PosMs", 0.5 }, { "slot1Lfo1Depth", 1 },
-                    { "lfo1RateHz", 0.3 }, { "outputGainDb", -4 } } },
+            { "Fold Tide", "Moving foldback.", { { "evalDriveDb", 12 }, { "evalGritType", "Foldback" }, { "evalGrit", 10 }, { "slot1PosMs", 0.5 }, { "slot1Lfo1Depth", 1 }, { "lfo1RateHz", 0.3 }, { "outputGainDb", -4 } } },
 
-            { "Crushed Shell", "Lo-fi.",
-                { { "evalDriveDb", 6 }, { "totalGritType", "Bit Crush" }, { "totalGrit", 60 } } },
+            { "Crushed Shell", "Lo-fi.", { { "evalDriveDb", 6 }, { "totalGritType", "Bit Crush" }, { "totalGrit", 60 } } },
 
-            { "Brine Clip", "Thick and loud.",
-                { { "evalGritType", "Bias" }, { "evalGrit", 30 }, { "totalDriveDb", 18 }, { "hardClipOn", true }, { "hardClipDb", -6 },
-                    { "outputGainDb", -3 } } },
+            { "Brine Clip", "Thick and loud.", { { "evalGritType", "Bias" }, { "evalGrit", 30 }, { "totalDriveDb", 18 }, { "hardClipOn", true }, { "hardClipDb", -6 }, { "outputGainDb", -3 } } },
         };
 
         return list;
@@ -179,7 +147,7 @@ namespace
     {
         std::vector<float> values;
 
-        for (auto* p : plugin.getPresetParameters())
+        for (auto* p : plugin.currentPreset.getParameters())
             values.push_back (p->getValue());
 
         return values;
@@ -207,8 +175,8 @@ namespace
     std::unique_ptr<juce::XmlElement> rewrite (const juce::XmlElement& xml, const presets::Metadata& metadata)
     {
         PluginProcessor plugin; // never processed, so the load applies at once
-        REQUIRE (plugin.loadPreset (xml, Identity::factory (metadata.name)));
-        const auto rewritten = plugin.createPresetXml (metadata);
+        REQUIRE (plugin.currentPreset.load (xml, Identity::factory (metadata.name)));
+        const auto rewritten = plugin.currentPreset.createXml (metadata);
         const auto held = heldValues (plugin);
 
         // The first entry of an ID counts, as in presets::parse.
@@ -234,17 +202,17 @@ namespace
         }
 
         PluginProcessor probe;
-        REQUIRE (probe.loadPreset (*candidate, Identity::factory (metadata.name)));
+        REQUIRE (probe.currentPreset.load (*candidate, Identity::factory (metadata.name)));
         const auto probed = heldValues (probe);
 
         for (size_t i = 0; i < held.size(); ++i)
-            if (! juce::exactlyEqual (probed[i], held[i]))
+            if (!juce::exactlyEqual (probed[i], held[i]))
                 candidateElements[i]->setAttribute ("v", newElements[i]->getStringAttribute ("v"));
 
         // A value with a new text, from a migration or a new ID, can still
         // land one float step off. The next run keeps that text.
         PluginProcessor check;
-        REQUIRE (check.loadPreset (*candidate, Identity::factory (metadata.name)));
+        REQUIRE (check.currentPreset.load (*candidate, Identity::factory (metadata.name)));
         const auto checked = heldValues (check);
 
         for (size_t i = 0; i < held.size(); ++i)
@@ -265,7 +233,7 @@ namespace
         {
             const auto xml = library.read (entry.identity);
             REQUIRE (xml != nullptr);
-            auto parsed = presets::parse (*xml, plugin.getPresetParameters());
+            auto parsed = presets::parse (*xml, plugin.currentPreset.getParameters());
             REQUIRE (parsed.has_value());
             result.push_back (std::move (*parsed));
         }
@@ -275,7 +243,8 @@ namespace
 
     /** White noise at full scale, or an exponential sine sweep from 20 Hz to
         20 kHz at full scale, with MIDI notes over the whole keyboard. */
-    enum class Signal { noise, sweep };
+    enum class Signal { noise,
+        sweep };
 
     struct Result
     {
@@ -357,7 +326,7 @@ namespace
                 {
                     const auto y = buffer.getSample (ch, i);
 
-                    if (! std::isfinite (y))
+                    if (!std::isfinite (y))
                         result.finite = false;
                     else
                     {
@@ -378,7 +347,7 @@ TEST_CASE ("Every factory preset is complete and signed", "[presets][factory]")
 {
     const PluginProcessor plugin;
     const PresetLibrary library;
-    const auto& parameters = plugin.getPresetParameters();
+    const auto& parameters = plugin.currentPreset.getParameters();
     const auto& list = library.getFactoryPresets();
 
     CHECK (list.size() == factoryPresetCount);
@@ -430,7 +399,7 @@ TEST_CASE ("No two factory presets are the same sound", "[presets][factory]")
 {
     const PluginProcessor plugin;
     const PresetLibrary library;
-    const auto& parameters = plugin.getPresetParameters();
+    const auto& parameters = plugin.currentPreset.getParameters();
     const auto presetsList = parsedFactoryPresets (plugin, library);
     const auto& entries = library.getFactoryPresets();
 
@@ -440,8 +409,7 @@ TEST_CASE ("No two factory presets are the same sound", "[presets][factory]")
             float largest = 0.0f;
 
             for (size_t i = 0; i < parameters.size(); ++i)
-                largest = juce::jmax (largest, std::abs (parameters[i]->convertTo0to1 (presetsList[a].values[i])
-                                                         - parameters[i]->convertTo0to1 (presetsList[b].values[i])));
+                largest = juce::jmax (largest, std::abs (parameters[i]->convertTo0to1 (presetsList[a].values[i]) - parameters[i]->convertTo0to1 (presetsList[b].values[i])));
 
             INFO (entries[a].identity.name << " and " << entries[b].identity.name);
             CHECK (largest > 1.0e-3f);
@@ -456,10 +424,10 @@ TEST_CASE ("Every factory preset loads unmodified", "[presets][factory]")
     {
         INFO (entry.identity.name);
         PluginProcessor plugin; // never processed, so the load applies at once
-        REQUIRE (plugin.loadPreset (entry.identity));
-        CHECK (plugin.getPresetIdentity() == entry.identity);
-        CHECK_FALSE (plugin.isPresetModified());
-        CHECK_FALSE (plugin.isPresetLoadPending());
+        REQUIRE (plugin.currentPreset.load (entry.identity));
+        CHECK (plugin.currentPreset.getIdentity() == entry.identity);
+        CHECK_FALSE (plugin.currentPreset.isModified());
+        CHECK_FALSE (plugin.currentPreset.isLoadPending());
     }
 }
 
@@ -507,7 +475,7 @@ TEST_CASE ("Every factory preset stays finite and below the ceiling", "[presets]
             {
                 INFO ("full-scale noise with notes");
                 PluginProcessor plugin;
-                REQUIRE (plugin.loadPreset (entry.identity));
+                REQUIRE (plugin.currentPreset.load (entry.identity));
                 const auto result = play (plugin, Signal::noise, sampleRate, 2.0);
                 CHECK (result.finite);
                 CHECK (result.peak <= PluginProcessor::safetyCeiling);
@@ -519,7 +487,7 @@ TEST_CASE ("Every factory preset stays finite and below the ceiling", "[presets]
             {
                 INFO ("full-scale sine sweep with notes");
                 PluginProcessor plugin;
-                REQUIRE (plugin.loadPreset (entry.identity));
+                REQUIRE (plugin.currentPreset.load (entry.identity));
                 const auto result = play (plugin, Signal::sweep, sampleRate, 4.0);
                 CHECK (result.finite);
                 CHECK (result.peak <= PluginProcessor::safetyCeiling);
@@ -544,7 +512,7 @@ TEST_CASE ("Print the factory preset levels", "[.factorylevels]")
         for (const auto signal : { Signal::noise, Signal::sweep })
         {
             PluginProcessor plugin;
-            REQUIRE (plugin.loadPreset (entry.identity));
+            REQUIRE (plugin.currentPreset.load (entry.identity));
             results[signal == Signal::noise ? 0 : 1] = play (plugin, signal, 48000.0, 4.0);
         }
 
@@ -598,7 +566,7 @@ TEST_CASE ("Write the factory presets", "[.writefactory]")
             for (const auto& [paramId, value] : draft.settings)
                 applySetting (plugin, paramId, value);
 
-            const auto xml = plugin.createPresetXml (meta (draft.name, factoryAuthor, draft.comment));
+            const auto xml = plugin.currentPreset.createXml (meta (draft.name, factoryAuthor, draft.comment));
             REQUIRE (presets::writeFile (fileFor (dir, draft.name), *xml));
         }
     }
@@ -624,6 +592,6 @@ TEST_CASE ("Write the factory presets", "[.writefactory]")
     }
 
     PluginProcessor plugin;
-    const auto init = plugin.createPresetXml (meta (presets::initName, factoryAuthor, "Start here."));
+    const auto init = plugin.currentPreset.createXml (meta (presets::initName, factoryAuthor, "Start here."));
     REQUIRE (presets::writeFile (fileFor (dir, presets::initName), *init));
 }

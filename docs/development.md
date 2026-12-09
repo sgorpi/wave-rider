@@ -65,14 +65,13 @@ The rule is strict: any difference, even in the last bit, is a bug in the refact
 
 If `build/` was wiped, check out the starting commit, build, write the reference, and return.
 
-The preset-load case reads the wall clock for the load timeout (`presets::presetLoadTimeoutMs`). Do not run it on a machine so busy that rendering a few blocks takes that long.
-
 ### Test helpers
 
 In `tests/helpers/`:
 
 - `ParameterHelpers.h`: `setParam` (in real units, as a host), `getParam` (the raw value the audio thread reads), `realValue` (converted back from the normalised value) and `stateOf` (the saved state). They take a `PluginProcessor`, a `ParameterFixture` or an APVTS. Also the parameter counts `numParameters` and `numPresetParameters`; ParametersTests checks the layout against them.
 - `ParameterFixture.h`: a processor with only the parameter layout and its APVTS, and the preset parameter list. For tests that process no audio.
+- `ManualClock.h`: a `presets::Clock` that stands still until the test advances it. Give it to a `PluginProcessor` (second constructor) or a `CurrentPreset`, so the preset load timeout and the "audio is running" check do not depend on how fast the test runs.
 - `AllocationCounter`: counts heap allocations in a scope, for the real-time rule.
 - `test_helpers.h`: `runWithinPluginEditor`.
 

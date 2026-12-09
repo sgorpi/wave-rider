@@ -4,6 +4,7 @@
 */
 
 #include "helpers/AllocationCounter.h"
+#include "helpers/ManualClock.h"
 #include "helpers/ParameterHelpers.h"
 
 #include <PluginProcessor.h>
@@ -35,8 +36,8 @@ namespace
     {
         PluginProcessor source;
         setup (source);
-        const auto xml = source.createPresetXml ({});
-        auto parsed = presets::parse (*xml, source.getPresetParameters());
+        const auto xml = source.currentPreset.createXml ({});
+        auto parsed = presets::parse (*xml, source.currentPreset.getParameters());
         REQUIRE (parsed.has_value());
         return *parsed;
     }
@@ -94,14 +95,15 @@ namespace
 
     /** A plugin playing the two tones block by block, keeping channel 0 of
         its output. The load timer is stepped by hand after each block, as
-        the real one would run between blocks. */
+        the real one would run between blocks. The clock stands still unless
+        a test advances it, so the load timeout never runs out by itself. */
     struct Rig
     {
         explicit Rig (double sampleRateToUse = sampleRate, const std::function<void (PluginProcessor&)>& setup = plain)
             : rate (sampleRateToUse)
         {
             // Never processed, so this applies at once.
-            plugin.applyPreset (presetOf (setup), Identity::factory ("Start"));
+            plugin.currentPreset.load (presetOf (setup), Identity::factory ("Start"));
             plugin.prepareToPlay (sampleRateToUse, blockSize);
         }
 
@@ -131,7 +133,7 @@ namespace
                 position += length;
 
                 if (service)
-                    plugin.servicePresetLoad();
+                    plugin.currentPreset.service();
             }
         }
 
@@ -140,21 +142,22 @@ namespace
         /** Runs block by block until the dip reaches `state`, at most 1 s. */
         void runUntil (State state, bool service = true)
         {
-            for (int n = 0; n < (int) rate && plugin.getPresetLoadState() != state; n += blockSize)
+            for (int n = 0; n < (int) rate && plugin.currentPreset.getLoadState() != state; n += blockSize)
                 run (blockSize, service);
 
-            REQUIRE (plugin.getPresetLoadState() == state);
+            REQUIRE (plugin.currentPreset.getLoadState() == state);
         }
 
         void load (const std::function<void (PluginProcessor&)>& setup, const juce::String& name)
         {
-            plugin.applyPreset (presetOf (setup), Identity::factory (name));
+            plugin.currentPreset.load (presetOf (setup), Identity::factory (name));
         }
 
         int now() const { return (int) out.size(); }
 
         double rate;
-        PluginProcessor plugin;
+        ManualClock clock;
+        PluginProcessor plugin { clock };
         juce::int64 position = 0;
         std::vector<float> out;
         int allocations = 0;
@@ -286,17 +289,17 @@ TEST_CASE ("A preset load dips to silence without a step", "[presets][dip]")
     rig.load (setup, "New");
 
     // Nothing changes until the output is silent.
-    CHECK (rig.plugin.isPresetLoadPending());
-    CHECK (rig.plugin.getPresetIdentity() == Identity::factory ("Start"));
+    CHECK (rig.plugin.currentPreset.isLoadPending());
+    CHECK (rig.plugin.currentPreset.getIdentity() == Identity::factory ("Start"));
 
     rig.runMs (400.0);
     old.runMs (400.0);
     fresh.runMs (400.0);
 
-    CHECK_FALSE (rig.plugin.isPresetLoadPending());
-    CHECK (rig.plugin.getPresetLoadState() == State::idle);
-    CHECK (rig.plugin.getPresetIdentity() == Identity::factory ("New"));
-    CHECK_FALSE (rig.plugin.isPresetModified());
+    CHECK_FALSE (rig.plugin.currentPreset.isLoadPending());
+    CHECK (rig.plugin.currentPreset.getLoadState() == State::idle);
+    CHECK (rig.plugin.currentPreset.getIdentity() == Identity::factory ("New"));
+    CHECK_FALSE (rig.plugin.currentPreset.isModified());
 
     const auto silentFrom = firstZero (rig.out, requestAt);
     REQUIRE (silentFrom > requestAt);
@@ -397,10 +400,10 @@ TEST_CASE ("Without audio a load applies at once or after the timeout", "[preset
     {
         PluginProcessor plugin;
         plugin.prepareToPlay (sampleRate, blockSize);
-        plugin.applyPreset (presetOf (different), Identity::factory ("New"));
+        plugin.currentPreset.load (presetOf (different), Identity::factory ("New"));
 
-        CHECK_FALSE (plugin.isPresetLoadPending());
-        CHECK (plugin.getPresetIdentity() == Identity::factory ("New"));
+        CHECK_FALSE (plugin.currentPreset.isLoadPending());
+        CHECK (plugin.currentPreset.getIdentity() == Identity::factory ("New"));
         CHECK (juce::exactlyEqual (getParam (plugin, "mix"), 80.0f));
     }
 
@@ -410,21 +413,21 @@ TEST_CASE ("Without audio a load applies at once or after the timeout", "[preset
         rig.runMs (warmUpMs);
         rig.load (different, "New");
 
-        rig.plugin.servicePresetLoad();
-        CHECK (rig.plugin.isPresetLoadPending());
+        rig.plugin.currentPreset.service();
+        CHECK (rig.plugin.currentPreset.isLoadPending());
         CHECK (juce::exactlyEqual (getParam (rig.plugin, "mix"), 100.0f));
 
-        juce::Thread::sleep (juce::roundToInt (presets::presetLoadTimeoutMs) + 50);
-        rig.plugin.servicePresetLoad();
-        CHECK_FALSE (rig.plugin.isPresetLoadPending());
-        CHECK (rig.plugin.getPresetIdentity() == Identity::factory ("New"));
+        rig.clock.advance (presets::presetLoadTimeoutMs + 50.0);
+        rig.plugin.currentPreset.service();
+        CHECK_FALSE (rig.plugin.currentPreset.isLoadPending());
+        CHECK (rig.plugin.currentPreset.getIdentity() == Identity::factory ("New"));
         CHECK (juce::exactlyEqual (getParam (rig.plugin, "mix"), 80.0f));
 
         // When the audio comes back it starts silent, forms and fades in.
         const auto resumeAt = rig.now();
         rig.runMs (100.0);
         CHECK (juce::exactlyEqual (rig.out[(size_t) resumeAt], 0.0f));
-        CHECK (rig.plugin.getPresetLoadState() == State::idle);
+        CHECK (rig.plugin.currentPreset.getLoadState() == State::idle);
         CHECK (peak (rig.out, rig.now() - 480) > 0.1f);
     }
 
@@ -432,11 +435,11 @@ TEST_CASE ("Without audio a load applies at once or after the timeout", "[preset
     {
         Rig rig;
         rig.runMs (warmUpMs);
-        juce::Thread::sleep (juce::roundToInt (presets::presetLoadTimeoutMs) + 50);
+        rig.clock.advance (presets::presetLoadTimeoutMs + 50.0);
 
         rig.load (different, "New");
-        CHECK_FALSE (rig.plugin.isPresetLoadPending());
-        CHECK (rig.plugin.getPresetIdentity() == Identity::factory ("New"));
+        CHECK_FALSE (rig.plugin.currentPreset.isLoadPending());
+        CHECK (rig.plugin.currentPreset.getIdentity() == Identity::factory ("New"));
     }
 }
 
@@ -449,8 +452,8 @@ TEST_CASE ("A load while bypassed applies at once and leaves the output untouche
     const auto requestAt = rig.now();
     rig.load (different, "New");
 
-    CHECK_FALSE (rig.plugin.isPresetLoadPending());
-    CHECK (rig.plugin.getPresetIdentity() == Identity::factory ("New"));
+    CHECK_FALSE (rig.plugin.currentPreset.isLoadPending());
+    CHECK (rig.plugin.currentPreset.getIdentity() == Identity::factory ("New"));
     CHECK (juce::exactlyEqual (getParam (rig.plugin, "mix"), 80.0f));
 
     rig.runMs (200.0);
@@ -464,7 +467,7 @@ TEST_CASE ("A load while bypassed applies at once and leaves the output untouche
     CHECK (untouched);
 
     // Formed while bypassed, so leaving bypass is the plain crossfade.
-    CHECK (rig.plugin.getPresetLoadState() == State::idle);
+    CHECK (rig.plugin.currentPreset.getLoadState() == State::idle);
 }
 
 TEST_CASE ("A second request during the dip ends on the second preset", "[presets][dip]")
@@ -480,7 +483,7 @@ TEST_CASE ("A second request during the dip ends on the second preset", "[preset
     SECTION ("during the fade-out")
     {
         rig.run (2 * blockSize);
-        REQUIRE (rig.plugin.getPresetLoadState() == State::fadingOut);
+        REQUIRE (rig.plugin.currentPreset.getLoadState() == State::fadingOut);
         rig.load (third, "Third");
     }
 
@@ -498,16 +501,16 @@ TEST_CASE ("A second request during the dip ends on the second preset", "[preset
         rig.load (third, "Third");
 
         rig.run (blockSize, false);
-        const auto state = rig.plugin.getPresetLoadState();
+        const auto state = rig.plugin.currentPreset.getLoadState();
         CHECK ((state == State::fadingOut || state == State::silent));
     }
 
     rig.run (juce::roundToInt (0.4 * sampleRate) - (rig.now() - requestAt));
     fresh.run (juce::roundToInt (0.4 * sampleRate));
 
-    CHECK_FALSE (rig.plugin.isPresetLoadPending());
-    CHECK (rig.plugin.getPresetLoadState() == State::idle);
-    CHECK (rig.plugin.getPresetIdentity() == Identity::factory ("Third"));
+    CHECK_FALSE (rig.plugin.currentPreset.isLoadPending());
+    CHECK (rig.plugin.currentPreset.getLoadState() == State::idle);
+    CHECK (rig.plugin.currentPreset.getIdentity() == Identity::factory ("Third"));
     CHECK (std::abs (getParam (rig.plugin, "mix") - 60.0f) < 1.0e-3f);
     CHECK (juce::exactlyEqual (getParam (rig.plugin, "slot2On"), 0.0f));
 
@@ -541,7 +544,7 @@ TEST_CASE ("A state load cuts to silence forms and fades in", "[presets][dip][st
     {
         rig.load (third, "Third");
         rig.run (blockSize, false);
-        REQUIRE (rig.plugin.isPresetLoadPending());
+        REQUIRE (rig.plugin.currentPreset.isLoadPending());
     }
 
     const auto loadAt = rig.now();
@@ -555,8 +558,8 @@ TEST_CASE ("A state load cuts to silence forms and fades in", "[presets][dip][st
     fresh.run (rig.now() - fresh.now());
 
     CHECK (juce::exactlyEqual (rig.out[(size_t) loadAt], 0.0f));
-    CHECK_FALSE (rig.plugin.isPresetLoadPending());
-    CHECK (rig.plugin.getPresetLoadState() == State::idle);
+    CHECK_FALSE (rig.plugin.currentPreset.isLoadPending());
+    CHECK (rig.plugin.currentPreset.getLoadState() == State::idle);
     CHECK (juce::exactlyEqual (getParam (rig.plugin, "mix"), 80.0f));
     CHECK (maxDifference (rig.out, fresh.out, rig.now() - 4800, rig.now()) <= freshTolerance);
     CHECK (rig.allocations == 0);
@@ -589,21 +592,21 @@ TEST_CASE ("prepareToPlay settles a dip", "[presets][dip]")
         rig.load (slowToForm, "New");
         rig.runUntil (State::forming);
         rig.plugin.prepareToPlay (sampleRate, blockSize);
-        CHECK (rig.plugin.getPresetLoadState() == State::idle);
+        CHECK (rig.plugin.currentPreset.getLoadState() == State::idle);
     }
 
     SECTION ("a load that waits is applied straight after")
     {
         rig.load (different, "New");
         rig.plugin.prepareToPlay (sampleRate, blockSize);
-        CHECK (rig.plugin.getPresetLoadState() == State::silent);
+        CHECK (rig.plugin.currentPreset.getLoadState() == State::silent);
 
-        rig.plugin.servicePresetLoad();
-        CHECK_FALSE (rig.plugin.isPresetLoadPending());
-        CHECK (rig.plugin.getPresetIdentity() == Identity::factory ("New"));
+        rig.plugin.currentPreset.service();
+        CHECK_FALSE (rig.plugin.currentPreset.isLoadPending());
+        CHECK (rig.plugin.currentPreset.getIdentity() == Identity::factory ("New"));
 
         rig.runMs (100.0);
-        CHECK (rig.plugin.getPresetLoadState() == State::idle);
+        CHECK (rig.plugin.currentPreset.getLoadState() == State::idle);
     }
 }
 
@@ -614,15 +617,15 @@ TEST_CASE ("The load timer applies a waiting load", "[presets][dip]")
     rig.load (different, "New");
 
     // Audio between message loop turns, as in a host, with no hand stepping.
-    for (int n = 0; n < 40 && rig.plugin.isPresetLoadPending(); ++n)
+    for (int n = 0; n < 40 && rig.plugin.currentPreset.isLoadPending(); ++n)
     {
         rig.run (blockSize, false);
         juce::MessageManager::getInstance()->runDispatchLoopUntil (2 * presets::presetLoadPollMs);
     }
 
-    CHECK_FALSE (rig.plugin.isPresetLoadPending());
-    CHECK (rig.plugin.getPresetIdentity() == Identity::factory ("New"));
+    CHECK_FALSE (rig.plugin.currentPreset.isLoadPending());
+    CHECK (rig.plugin.currentPreset.getIdentity() == Identity::factory ("New"));
 
     rig.runMs (100.0, false);
-    CHECK (rig.plugin.getPresetLoadState() == State::idle);
+    CHECK (rig.plugin.currentPreset.getLoadState() == State::idle);
 }

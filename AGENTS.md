@@ -10,7 +10,7 @@ Based on the [Pamplejuce](https://github.com/sudara/pamplejuce) template.
 source/              plugin code (globbed into the SharedCode target)
   dsp/               real-time DSP: PolyFit, FitPair, EvalSlot, InjectDelay, ModSources, Shaper, ...
   ui/                native JUCE editor (OceanLookAndFeel, MainPanel, sections, scope)
-  presets/           preset file format, library, load transition
+  presets/           preset file format, library, current preset, load transition
 tests/               Catch2 tests (globbed into the Tests target)
   helpers/           test helpers (allocation counter, ...)
   reference/ffal/    FFAL 1.1, unmodified, LGPL-3.0; test reference for PolyFit only

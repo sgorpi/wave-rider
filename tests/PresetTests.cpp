@@ -158,7 +158,7 @@ namespace
 TEST_CASE ("A preset holds every parameter except bypass in layout order", "[presets]")
 {
     PluginProcessor plugin;
-    const auto& list = plugin.getPresetParameters();
+    const auto& list = plugin.currentPreset.getParameters();
 
     REQUIRE ((int) list.size() == numPresetParameters);
 
@@ -175,7 +175,7 @@ TEST_CASE ("A preset holds every parameter except bypass in layout order", "[pre
         CHECK (list[i++] == ranged);
     }
 
-    const auto xml = plugin.createPresetXml (meta ("Name", "Author", "Comment"));
+    const auto xml = plugin.currentPreset.createXml (meta ("Name", "Author", "Comment"));
     CHECK (xml->getNumChildElements() == numPresetParameters);
     CHECK (xml->getFirstChildElement()->getStringAttribute ("id") == params::id::inputGainDb);
     CHECK (xml->getStringAttribute ("pluginVersion") == VERSION);
@@ -201,7 +201,7 @@ TEST_CASE ("Preset values are written as short text that reads back exactly", "[
         float value;
         std::memcpy (&value, &bits, sizeof (value));
 
-        if (! std::isfinite (value))
+        if (!std::isfinite (value))
             continue;
 
         const auto text = presets::formatValue (value);
@@ -229,7 +229,7 @@ TEST_CASE ("Preset values are written as short text that reads back exactly", "[
 TEST_CASE ("Writing then parsing a preset gives back every value exactly", "[presets]")
 {
     PluginProcessor plugin;
-    const auto& list = plugin.getPresetParameters();
+    const auto& list = plugin.currentPreset.getParameters();
 
     for (int seed = 0; seed < 200; ++seed)
     {
@@ -237,7 +237,7 @@ TEST_CASE ("Writing then parsing a preset gives back every value exactly", "[pre
         juce::Random random (seed);
         randomiseAll (plugin, random);
 
-        const auto xml = plugin.createPresetXml (meta ("Round Trip", "Me", "A \"quoted\" & <odd> comment"));
+        const auto xml = plugin.currentPreset.createXml (meta ("Round Trip", "Me", "A \"quoted\" & <odd> comment"));
 
         // Through the text of a file, as on disk.
         const auto reread = juce::parseXML (presets::toText (*xml));
@@ -263,7 +263,7 @@ TEST_CASE ("Writing then parsing a preset gives back every value exactly", "[pre
         // Loaded into a fresh instance, the parameters hold the same values,
         // bypass apart.
         PluginProcessor fresh;
-        REQUIRE (fresh.loadPreset (*reread, Identity::factory ("Round Trip")));
+        REQUIRE (fresh.currentPreset.load (*reread, Identity::factory ("Round Trip")));
         setParam (fresh, params::id::bypass, getParam (plugin, params::id::bypass));
         const auto [difference, where] = largestDifference (plugin, fresh);
         INFO (where << " differs by " << difference);
@@ -274,7 +274,7 @@ TEST_CASE ("Writing then parsing a preset gives back every value exactly", "[pre
 TEST_CASE ("Missing unknown out-of-range and broken values follow the loading rules", "[presets]")
 {
     PluginProcessor plugin;
-    const auto& list = plugin.getPresetParameters();
+    const auto& list = plugin.currentPreset.getParameters();
 
     const auto preset = presets::parse (*presetXml (
                                             "<p id=\"inputGainDb\" v=\"6\"/>"
@@ -316,7 +316,7 @@ TEST_CASE ("Missing unknown out-of-range and broken values follow the loading ru
     {
         static const juce::StringArray given { "inputGainDb", "outputGainDb", "mix", "polyDegree", "lfo1Shape", "slot2On" };
 
-        if (! given.contains (p->paramID))
+        if (!given.contains (p->paramID))
         {
             INFO (p->paramID);
             CHECK (values[p->paramID] == presets::defaultRealValue (*p));
@@ -329,17 +329,17 @@ TEST_CASE ("Bypass is never written or read", "[presets]")
     PluginProcessor plugin;
     setParam (plugin, params::id::bypass, 1.0f);
 
-    const auto xml = plugin.createPresetXml (meta ("B"));
+    const auto xml = plugin.currentPreset.createXml (meta ("B"));
 
     for (auto* p : xml->getChildIterator())
         CHECK (p->getStringAttribute ("id") != params::id::bypass);
 
     setParam (plugin, params::id::bypass, 0.0f);
-    REQUIRE (plugin.loadPreset (*presetXml ("<p id=\"bypass\" v=\"1\"/>"), Identity::factory ("B")));
+    REQUIRE (plugin.currentPreset.load (*presetXml ("<p id=\"bypass\" v=\"1\"/>"), Identity::factory ("B")));
     CHECK (getParam (plugin, params::id::bypass) == 0.0f);
 
     setParam (plugin, params::id::bypass, 1.0f);
-    REQUIRE (plugin.loadPreset (*presetXml ("<p id=\"bypass\" v=\"0\"/>"), Identity::factory ("B")));
+    REQUIRE (plugin.currentPreset.load (*presetXml ("<p id=\"bypass\" v=\"0\"/>"), Identity::factory ("B")));
     CHECK (getParam (plugin, params::id::bypass) == 1.0f);
 }
 
@@ -348,32 +348,32 @@ TEST_CASE ("A file that is not a preset is rejected and changes nothing", "[pres
     PluginProcessor plugin;
     setParam (plugin, "inputGainDb", 3.0f);
     setParam (plugin, "mix", 40.0f);
-    REQUIRE (plugin.isPresetModified());
+    REQUIRE (plugin.currentPreset.isModified());
     const auto before = rawValues (plugin);
-    const auto identity = plugin.getPresetIdentity();
+    const auto identity = plugin.currentPreset.getIdentity();
 
     const auto foreign = juce::parseXML ("<WaveRiderState><p id=\"inputGainDb\" v=\"-10\"/></WaveRiderState>");
     REQUIRE (foreign != nullptr);
-    CHECK_FALSE (presets::parse (*foreign, plugin.getPresetParameters()).has_value());
+    CHECK_FALSE (presets::parse (*foreign, plugin.currentPreset.getParameters()).has_value());
     CHECK_FALSE (presets::readMetadata (*foreign).has_value());
-    CHECK_FALSE (plugin.loadPreset (*foreign, Identity::factory ("Foreign")));
+    CHECK_FALSE (plugin.currentPreset.load (*foreign, Identity::factory ("Foreign")));
 
     // A file that is not XML at all, through the library.
     TestLibrary t;
     plugin.presetLibrary.setRootFolder (t.root.folder);
     t.root.write ("Broken.wrpreset", "this is not xml");
-    CHECK_FALSE (plugin.loadPreset (Identity::user ("Broken", "Broken.wrpreset")));
-    CHECK_FALSE (plugin.loadPreset (Identity::user ("Gone", "Gone.wrpreset")));
+    CHECK_FALSE (plugin.currentPreset.load (Identity::user ("Broken", "Broken.wrpreset")));
+    CHECK_FALSE (plugin.currentPreset.load (Identity::user ("Gone", "Gone.wrpreset")));
 
     CHECK (rawValues (plugin) == before);
-    CHECK (plugin.getPresetIdentity() == identity);
-    CHECK (plugin.isPresetModified());
+    CHECK (plugin.currentPreset.getIdentity() == identity);
+    CHECK (plugin.currentPreset.isModified());
 }
 
 TEST_CASE ("The factory Init preset is the defaults", "[presets]")
 {
     PluginProcessor plugin;
-    const auto& list = plugin.getPresetParameters();
+    const auto& list = plugin.currentPreset.getParameters();
     const PresetLibrary library;
 
     REQUIRE_FALSE (library.getFactoryPresets().empty());
@@ -401,14 +401,14 @@ TEST_CASE ("The factory Init preset is the defaults", "[presets]")
     }
 
     // A new instance is Init, unmodified, and loading Init changes nothing.
-    CHECK (plugin.getPresetIdentity() == Identity::factory ("Init"));
-    CHECK_FALSE (plugin.isPresetModified());
+    CHECK (plugin.currentPreset.getIdentity() == Identity::factory ("Init"));
+    CHECK_FALSE (plugin.currentPreset.isModified());
 
     setParam (plugin, "mix", 10.0f);
-    REQUIRE (plugin.loadInit());
+    REQUIRE (plugin.currentPreset.loadInit());
     PluginProcessor untouched;
     checkSameSound (plugin, untouched);
-    CHECK_FALSE (plugin.isPresetModified());
+    CHECK_FALSE (plugin.currentPreset.isModified());
 }
 
 // Init.wrpreset and the rest of the factory set are written by
@@ -419,8 +419,7 @@ TEST_CASE ("Presets are listed and stepped through in order", "[presets][library
 {
     TestLibrary t ({ presetText ("Flange 10"), presetText ("flange 2"), presetText ("Init"), presetText ("Alpha", {}, "First") });
 
-    for (const auto* path : { "Preset 10.wrpreset", "b.wrpreset", "Preset 9.wrpreset", "A.wrpreset",
-             "Bass/Gnarly.wrpreset", "Bass/Deep/Sub.wrpreset", "ambient/Pad.wrpreset" })
+    for (const auto* path : { "Preset 10.wrpreset", "b.wrpreset", "Preset 9.wrpreset", "A.wrpreset", "Bass/Gnarly.wrpreset", "Bass/Deep/Sub.wrpreset", "ambient/Pad.wrpreset" })
         t.root.write (path, presetText ("ignored, the file name counts", {}, juce::String (path) + " comment"));
 
     t.root.write ("Junk.wrpreset", "not xml");
@@ -429,9 +428,7 @@ TEST_CASE ("Presets are listed and stepped through in order", "[presets][library
     t.root.write (".Hidden.wrpreset", presetText ("Hidden"));
     REQUIRE (t.root.presets().getChildFile ("Empty").createDirectory().wasOk());
 
-    const juce::StringArray expected { "Init", "Alpha", "flange 2", "Flange 10",
-        "A.wrpreset", "b.wrpreset", "Preset 9.wrpreset", "Preset 10.wrpreset",
-        "ambient/Pad.wrpreset", "Bass/Gnarly.wrpreset", "Bass/Deep/Sub.wrpreset" };
+    const juce::StringArray expected { "Init", "Alpha", "flange 2", "Flange 10", "A.wrpreset", "b.wrpreset", "Preset 9.wrpreset", "Preset 10.wrpreset", "ambient/Pad.wrpreset", "Bass/Gnarly.wrpreset", "Bass/Deep/Sub.wrpreset" };
 
     const auto all = t.library.getAllPresets();
     CHECK (namesOf (all) == expected);
@@ -492,7 +489,7 @@ TEST_CASE ("Save As writes a user preset and replaces only on purpose", "[preset
     TestLibrary t;
     PluginProcessor plugin;
     setParam (plugin, "mix", 30.0f);
-    const auto xml = plugin.createPresetXml (meta ("ignored"));
+    const auto xml = plugin.currentPreset.createXml (meta ("ignored"));
 
     CHECK_FALSE (t.library.wouldReplace ("Tidal", {}));
     const auto saved = t.library.saveAs (*xml, "  Tidal  ", "Me", "A comment", {});
@@ -509,13 +506,13 @@ TEST_CASE ("Save As writes a user preset and replaces only on purpose", "[preset
     // A collision is reported, and Save As (after the user's Replace) replaces.
     CHECK (t.library.wouldReplace ("Tidal", {}));
     setParam (plugin, "mix", 70.0f);
-    REQUIRE (t.library.saveAs (*plugin.createPresetXml (meta()), "Tidal", "You", "", {}).has_value());
+    REQUIRE (t.library.saveAs (*plugin.currentPreset.createXml (meta()), "Tidal", "You", "", {}).has_value());
     CHECK (t.library.getUserPresets().size() == 1);
     CHECK (t.library.getLastAuthor() == "You");
 
     PluginProcessor loaded;
     loaded.presetLibrary.setRootFolder (t.root.folder);
-    REQUIRE (loaded.loadPreset (*saved));
+    REQUIRE (loaded.currentPreset.load (*saved));
     CHECK (getParam (loaded, "mix") == 70.0f);
 
     // Names are made legal for file names.
@@ -544,13 +541,13 @@ TEST_CASE ("Save overwrites a user preset and keeps its author and comment", "[p
     PluginProcessor plugin;
     plugin.presetLibrary.setRootFolder (t.root.folder);
 
-    const auto saved = t.library.saveAs (*plugin.createPresetXml (meta()), "Mine", "Author", "Comment", {});
+    const auto saved = t.library.saveAs (*plugin.currentPreset.createXml (meta()), "Mine", "Author", "Comment", {});
     REQUIRE (saved.has_value());
-    REQUIRE (plugin.loadPreset (*saved));
+    REQUIRE (plugin.currentPreset.load (*saved));
 
     setParam (plugin, "inputGainDb", -6.0f);
     REQUIRE (t.library.canSave (*saved));
-    REQUIRE (t.library.save (*saved, *plugin.createPresetXml (meta ("Other", "Other", "Other"))));
+    REQUIRE (t.library.save (*saved, *plugin.currentPreset.createXml (meta ("Other", "Other", "Other"))));
 
     const auto metadata = t.library.readMetadata (*saved);
     CHECK (metadata->name == "Mine");
@@ -559,14 +556,14 @@ TEST_CASE ("Save overwrites a user preset and keeps its author and comment", "[p
 
     PluginProcessor fresh;
     fresh.presetLibrary.setRootFolder (t.root.folder);
-    REQUIRE (fresh.loadPreset (*saved));
+    REQUIRE (fresh.currentPreset.load (*saved));
     CHECK (getParam (fresh, "inputGainDb") == -6.0f);
 
     // Not on a factory preset or a file that is gone: Save acts as Save As.
     CHECK_FALSE (t.library.canSave (Identity::factory ("Init")));
-    CHECK_FALSE (t.library.save (Identity::factory ("Init"), *plugin.createPresetXml (meta())));
+    CHECK_FALSE (t.library.save (Identity::factory ("Init"), *plugin.currentPreset.createXml (meta())));
     CHECK_FALSE (t.library.canSave (Identity::user ("Gone", "Gone.wrpreset")));
-    CHECK_FALSE (t.library.save (Identity::user ("Gone", "Gone.wrpreset"), *plugin.createPresetXml (meta())));
+    CHECK_FALSE (t.library.save (Identity::user ("Gone", "Gone.wrpreset"), *plugin.currentPreset.createXml (meta())));
     CHECK_FALSE (t.root.presets().getChildFile ("Gone.wrpreset").exists());
 }
 
@@ -574,7 +571,7 @@ TEST_CASE ("Rename changes the file and the name inside it", "[presets][library]
 {
     TestLibrary t;
     PluginProcessor plugin;
-    const auto xml = plugin.createPresetXml (meta());
+    const auto xml = plugin.currentPreset.createXml (meta());
     REQUIRE (t.root.presets().getChildFile ("Sub").createDirectory().wasOk());
 
     const auto first = t.library.saveAs (*xml, "First", "A", "Kept", "Sub");
@@ -610,7 +607,7 @@ TEST_CASE ("Delete moves a user preset to the trash", "[presets][library]")
 {
     TestLibrary t;
     PluginProcessor plugin;
-    const auto saved = t.library.saveAs (*plugin.createPresetXml (meta()), "Doomed", "A", "", {});
+    const auto saved = t.library.saveAs (*plugin.currentPreset.createXml (meta()), "Doomed", "A", "", {});
     REQUIRE (saved.has_value());
 
     REQUIRE (t.library.remove (*saved));
@@ -624,7 +621,7 @@ TEST_CASE ("Delete moves a user preset to the trash", "[presets][library]")
     CHECK_FALSE (t.library.remove (Identity::factory ("Init")));
 
     // Where there is no trash, the file is deleted for good.
-    const auto again = t.library.saveAs (*plugin.createPresetXml (meta()), "Doomed", "A", "", {});
+    const auto again = t.library.saveAs (*plugin.currentPreset.createXml (meta()), "Doomed", "A", "", {});
     t.library.moveToTrash = [] (const juce::File&) { return false; };
     REQUIRE (t.library.remove (*again));
     CHECK_FALSE (t.root.presets().getChildFile ("Doomed.wrpreset").exists());
@@ -670,22 +667,22 @@ TEST_CASE ("Export writes the current sound anywhere", "[presets][library]")
     TempRoot elsewhere;
     PluginProcessor plugin;
     setParam (plugin, "mix", 25.0f);
-    const auto identity = plugin.getPresetIdentity();
-    const auto modified = plugin.isPresetModified();
+    const auto identity = plugin.currentPreset.getIdentity();
+    const auto modified = plugin.currentPreset.isModified();
 
     const auto target = elsewhere.folder.getChildFile ("Shared sound");
-    REQUIRE (t.library.exportTo (target, *plugin.createPresetXml (meta ("Shared sound", "Me", ""))));
+    REQUIRE (t.library.exportTo (target, *plugin.currentPreset.createXml (meta ("Shared sound", "Me", ""))));
 
     const auto written = elsewhere.folder.getChildFile ("Shared sound.wrpreset");
     REQUIRE (written.existsAsFile());
     CHECK (juce::String (written.loadFileAsString()).startsWith ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
 
     PluginProcessor fresh;
-    REQUIRE (fresh.loadPreset (*presets::readFile (written), Identity::factory ("x")));
+    REQUIRE (fresh.currentPreset.load (*presets::readFile (written), Identity::factory ("x")));
     CHECK (getParam (fresh, "mix") == 25.0f);
 
-    CHECK (plugin.getPresetIdentity() == identity);
-    CHECK (plugin.isPresetModified() == modified);
+    CHECK (plugin.currentPreset.getIdentity() == identity);
+    CHECK (plugin.currentPreset.isModified() == modified);
     CHECK_FALSE (t.root.presets().exists());
 }
 
@@ -723,65 +720,63 @@ TEST_CASE ("A parameter change sets the modified flag but a load or an echo does
     TestLibrary t;
     PluginProcessor plugin;
     plugin.presetLibrary.setRootFolder (t.root.folder);
-    CHECK_FALSE (plugin.isPresetModified());
+    CHECK_FALSE (plugin.currentPreset.isModified());
 
     SECTION ("an edit sets it and it is sticky")
     {
         setParam (plugin, "slot2GainDb", -6.0f);
-        CHECK (plugin.isPresetModified());
+        CHECK (plugin.currentPreset.isModified());
         setParam (plugin, "slot2GainDb", 0.0f);
-        CHECK (plugin.isPresetModified());
+        CHECK (plugin.currentPreset.isModified());
     }
 
     SECTION ("Lookback counts; bypass does not")
     {
         setParam (plugin, params::id::bypass, 1.0f);
-        CHECK_FALSE (plugin.isPresetModified());
+        CHECK_FALSE (plugin.currentPreset.isModified());
         setParam (plugin, params::id::lookback, 2.0f);
-        CHECK (plugin.isPresetModified());
+        CHECK (plugin.currentPreset.isModified());
     }
 
     SECTION ("Randomise sets it")
     {
         plugin.randomiser.apply();
-        CHECK (plugin.isPresetModified());
+        CHECK (plugin.currentPreset.isModified());
     }
 
     SECTION ("a load clears it, and the host echoing the loaded values does not set it")
     {
         juce::Random random (5);
         randomiseAll (plugin, random);
-        const auto saved = t.library.saveAs (*plugin.createPresetXml (meta()), "Random", "A", "", {});
+        const auto saved = t.library.saveAs (*plugin.currentPreset.createXml (meta()), "Random", "A", "", {});
         REQUIRE (saved.has_value());
-        REQUIRE (plugin.loadInit());
-        CHECK_FALSE (plugin.isPresetModified());
+        REQUIRE (plugin.currentPreset.loadInit());
+        CHECK_FALSE (plugin.currentPreset.isModified());
 
-        REQUIRE (plugin.loadPreset (*saved));
-        CHECK_FALSE (plugin.isPresetModified());
-        CHECK (plugin.getPresetIdentity() == *saved);
+        REQUIRE (plugin.currentPreset.load (*saved));
+        CHECK_FALSE (plugin.currentPreset.isModified());
+        CHECK (plugin.currentPreset.getIdentity() == *saved);
 
-        for (auto* p : plugin.getPresetParameters())
+        for (auto* p : plugin.currentPreset.getParameters())
             p->setValueNotifyingHost (p->getValue());
 
-        CHECK_FALSE (plugin.isPresetModified());
+        CHECK_FALSE (plugin.currentPreset.isModified());
 
         setParam (plugin, "mix", getParam (plugin, "mix") * 0.5f + 1.0f);
-        CHECK (plugin.isPresetModified());
+        CHECK (plugin.currentPreset.isModified());
     }
 
     SECTION ("a save clears it")
     {
         setParam (plugin, "mix", 12.0f);
-        const auto saved = t.library.saveAs (*plugin.createPresetXml (meta()), "Twelve", "A", "", {});
-        REQUIRE (saved.has_value());
-        plugin.presetSaved (*saved);
-        CHECK_FALSE (plugin.isPresetModified());
-        CHECK (plugin.getPresetIdentity() == *saved);
+        REQUIRE (plugin.currentPreset.saveAs ("Twelve", "A", "", {}));
+        CHECK_FALSE (plugin.currentPreset.isModified());
+        CHECK (plugin.currentPreset.getIdentity() == Identity::user ("Twelve", "Twelve.wrpreset"));
 
         setParam (plugin, "mix", 12.0f);
-        CHECK_FALSE (plugin.isPresetModified());
+        CHECK_FALSE (plugin.currentPreset.isModified());
         setParam (plugin, "mix", 13.0f);
-        CHECK (plugin.isPresetModified());
+        CHECK (plugin.currentPreset.isModified());
     }
 }
 
@@ -791,7 +786,7 @@ TEST_CASE ("Loading a preset clears the randomiser undo", "[presets]")
     plugin.randomiser.apply();
     REQUIRE (plugin.randomiser.canUndo());
 
-    REQUIRE (plugin.loadInit());
+    REQUIRE (plugin.currentPreset.loadInit());
     CHECK_FALSE (plugin.randomiser.canUndo());
 }
 
@@ -802,9 +797,9 @@ TEST_CASE ("The preset name and flag survive a state round trip", "[presets][sta
     plugin.presetLibrary.setRootFolder (t.root.folder);
     REQUIRE (t.root.presets().getChildFile ("Bass").createDirectory().wasOk());
 
-    const auto saved = t.library.saveAs (*plugin.createPresetXml (meta()), "Gnarly", "A", "", "Bass");
+    const auto saved = t.library.saveAs (*plugin.currentPreset.createXml (meta()), "Gnarly", "A", "", "Bass");
     REQUIRE (saved.has_value());
-    REQUIRE (plugin.loadPreset (*saved));
+    REQUIRE (plugin.currentPreset.load (*saved));
 
     const auto modified = GENERATE (false, true);
     CAPTURE (modified);
@@ -828,15 +823,15 @@ TEST_CASE ("The preset name and flag survive a state round trip", "[presets][sta
     {
         PluginProcessor restored;
         restore (restored, data);
-        CHECK (restored.getPresetIdentity() == *saved);
-        CHECK (restored.isPresetModified() == modified);
+        CHECK (restored.currentPreset.getIdentity() == *saved);
+        CHECK (restored.currentPreset.isModified() == modified);
         checkSameSound (restored, plugin);
 
         // Edits after the restore count against the restored values.
         setParam (restored, "mix", getParam (restored, "mix"));
-        CHECK (restored.isPresetModified() == modified);
+        CHECK (restored.currentPreset.isModified() == modified);
         setParam (restored, "mix", 1.0f);
-        CHECK (restored.isPresetModified());
+        CHECK (restored.currentPreset.isModified());
 
         // And it saves the same again.
         CHECK (stateOf (restored).getSize() > 0);
@@ -844,11 +839,11 @@ TEST_CASE ("The preset name and flag survive a state round trip", "[presets][sta
 
     SECTION ("back into the same instance after other changes")
     {
-        REQUIRE (plugin.loadInit());
+        REQUIRE (plugin.currentPreset.loadInit());
         setParam (plugin, "inputGainDb", 5.0f);
         restore (plugin, data);
-        CHECK (plugin.getPresetIdentity() == *saved);
-        CHECK (plugin.isPresetModified() == modified);
+        CHECK (plugin.currentPreset.getIdentity() == *saved);
+        CHECK (plugin.currentPreset.isModified() == modified);
     }
 
     SECTION ("the preset child is not left in the live state")
@@ -862,12 +857,12 @@ TEST_CASE ("The preset name and flag survive a state round trip", "[presets][sta
 TEST_CASE ("A factory preset is remembered by name", "[presets][state]")
 {
     PluginProcessor plugin;
-    REQUIRE (plugin.loadInit());
+    REQUIRE (plugin.currentPreset.loadInit());
 
     PluginProcessor restored;
     restore (restored, stateOf (plugin));
-    CHECK (restored.getPresetIdentity() == Identity::factory ("Init"));
-    CHECK_FALSE (restored.isPresetModified());
+    CHECK (restored.currentPreset.getIdentity() == Identity::factory ("Init"));
+    CHECK_FALSE (restored.currentPreset.isModified());
 
     const auto xml = juce::AudioProcessor::getXmlFromBinary (stateOf (plugin).getData(), (int) stateOf (plugin).getSize());
     CHECK_FALSE (xml->getChildByName ("Preset")->hasAttribute ("path"));
@@ -885,10 +880,10 @@ TEST_CASE ("A state without a Preset child shows as Init modified", "[presets][s
     juce::AudioProcessor::copyXmlToBinary (*xml, old);
 
     PluginProcessor restored;
-    REQUIRE (restored.loadInit());
+    REQUIRE (restored.currentPreset.loadInit());
     restore (restored, old);
-    CHECK (restored.getPresetIdentity() == Identity::factory ("Init"));
-    CHECK (restored.isPresetModified());
+    CHECK (restored.currentPreset.getIdentity() == Identity::factory ("Init"));
+    CHECK (restored.currentPreset.isModified());
     CHECK (getParam (restored, "mix") == 20.0f);
 }
 
@@ -899,16 +894,16 @@ TEST_CASE ("The session sound comes from its parameters even after the preset fi
     plugin.presetLibrary.setRootFolder (t.root.folder);
 
     setParam (plugin, "inputGainDb", 3.0f);
-    const auto saved = t.library.saveAs (*plugin.createPresetXml (meta()), "Edited Later", "A", "", {});
+    const auto saved = t.library.saveAs (*plugin.currentPreset.createXml (meta()), "Edited Later", "A", "", {});
     REQUIRE (saved.has_value());
-    REQUIRE (plugin.loadPreset (*saved));
+    REQUIRE (plugin.currentPreset.load (*saved));
     const auto data = stateOf (plugin);
 
     // Someone edits the file, then renames it away.
     PluginProcessor editor;
     setParam (editor, "inputGainDb", -12.0f);
     setParam (editor, "slot3On", 1.0f);
-    REQUIRE (t.library.save (*saved, *editor.createPresetXml (meta())));
+    REQUIRE (t.library.save (*saved, *editor.currentPreset.createXml (meta())));
 
     SECTION ("edited")
     {
@@ -916,8 +911,8 @@ TEST_CASE ("The session sound comes from its parameters even after the preset fi
         restored.presetLibrary.setRootFolder (t.root.folder);
         restore (restored, data);
         checkSameSound (restored, plugin);
-        CHECK (restored.getPresetIdentity() == *saved);
-        CHECK_FALSE (restored.isPresetModified());
+        CHECK (restored.currentPreset.getIdentity() == *saved);
+        CHECK_FALSE (restored.currentPreset.isModified());
     }
 
     SECTION ("edited and renamed")
@@ -927,7 +922,7 @@ TEST_CASE ("The session sound comes from its parameters even after the preset fi
         restored.presetLibrary.setRootFolder (t.root.folder);
         restore (restored, data);
         checkSameSound (restored, plugin);
-        CHECK (restored.getPresetIdentity().name == "Edited Later");
-        CHECK_FALSE (restored.presetLibrary.canSave (restored.getPresetIdentity())); // Save acts as Save As
+        CHECK (restored.currentPreset.getIdentity().name == "Edited Later");
+        CHECK_FALSE (restored.presetLibrary.canSave (restored.currentPreset.getIdentity())); // Save acts as Save As
     }
 }
