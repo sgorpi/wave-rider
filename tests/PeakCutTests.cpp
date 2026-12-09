@@ -89,7 +89,7 @@ namespace
         PeakCut peak;
         peak.setTarget (cutDb);
         peak.prepare (sampleRate);
-        peak.advance (fit, degree, degree, 1.0);
+        peak.advance (fit, DegreeMix::steady (degree));
         return peak;
     }
 
@@ -119,7 +119,7 @@ namespace
         {
             const auto x = n < (int) taps.size() ? (float) taps[(size_t) n] : 0.0f;
             plain[(size_t) n] = x;
-            peak.advance (fit, degree, degree, 1.0);
+            peak.advance (fit, DegreeMix::steady (degree));
             cut[(size_t) n] = peak.process (x, 0);
         }
 
@@ -171,7 +171,7 @@ TEST_CASE ("At 0 dB Peak cut is the input, bit for bit", "[peakcut]")
 
         for (int i = 0; i < numSamples; ++i)
         {
-            peak.advance (fit, 3, 3, 1.0);
+            peak.advance (fit, DegreeMix::steady (3));
 
             for (int ch = 0; ch < 2; ++ch)
             {
@@ -209,7 +209,7 @@ TEST_CASE ("The bell glides with a window change", "[peakcut]")
     for (int i = 0; i < 2000; ++i)
     {
         fit.push (0.0);
-        peak.advance (fit, 3, 3, 1.0);
+        peak.advance (fit, DegreeMix::steady (3));
         largestStep = std::max (largestStep, std::abs (std::log (peak.getFrequency() / previous)));
         previous = peak.getFrequency();
     }
@@ -232,7 +232,7 @@ TEST_CASE ("The bell glides with a degree change", "[peakcut]")
     {
         for (int i = 1; i <= fade; ++i)
         {
-            peak.advance (fit, 2, 7, (double) i / fade);
+            peak.advance (fit, { 2, 7, (double) i / fade });
             largestStep = std::max (largestStep, std::abs (std::log (peak.getFrequency() / previous)));
             previous = peak.getFrequency();
         }
@@ -246,7 +246,7 @@ TEST_CASE ("The bell glides with a degree change", "[peakcut]")
     {
         for (int i = 1; i <= fade; ++i)
         {
-            peak.advance (fit, 2, 0, (double) i / fade);
+            peak.advance (fit, { 2, 0, (double) i / fade });
             largestCutStep = std::max (largestCutStep, std::abs (peak.getCutDb() - previousCut));
             previousCut = peak.getCutDb();
         }
@@ -271,7 +271,7 @@ TEST_CASE ("Peak cut stays bounded at the shortest windows", "[peakcut]")
 
     for (int i = 0; i < 48000; ++i)
     {
-        peak.advance (fit, degree, degree, 1.0);
+        peak.advance (fit, DegreeMix::steady (degree));
         const auto y = peak.process (random.nextFloat() * 2.0f - 1.0f, 0);
         REQUIRE (std::isfinite (y));
         largest = std::max (largest, std::abs (y));

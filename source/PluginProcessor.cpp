@@ -263,7 +263,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     evalShaper.prepare (sampleRate);
     totalShaper.prepare (sampleRate);
 
-    degreeFadeSamples = juce::jmax (1, juce::roundToInt (fadeSeconds * sampleRate));
+    degreeFade.prepare (juce::roundToInt (fadeSeconds * sampleRate));
 
     preFilter.prepare ({ sampleRate, (juce::uint32) juce::jmax (1, samplesPerBlock), (juce::uint32) maxChannels });
     preFilter.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
@@ -398,12 +398,7 @@ void PluginProcessor::updateTargets (const ModSources::Transport& transport) noe
     const auto degree = juce::jlimit (0, PolyFit::maxDegree, juce::roundToInt (polyDegree->load()));
 
     // A degree change that arrives during a crossfade waits for it to end.
-    if (degreeFadeRemaining == 0 && degree != degreeTo)
-    {
-        degreeFrom = degreeTo;
-        degreeTo = degree;
-        degreeFadeRemaining = degreeFadeSamples;
-    }
+    degreeFade.setTarget (degree);
 
     const auto window = windowSamplesFor (polyWindowMs->load(), degree, currentSampleRate);
 
@@ -450,9 +445,7 @@ void PluginProcessor::snapForPresetLoad() noexcept
     modSources.snapToTargets();
 
     // The degree as set now, also if a change was waiting for a crossfade.
-    degreeTo = juce::jlimit (0, PolyFit::maxDegree, juce::roundToInt (polyDegree->load()));
-    degreeFrom = degreeTo;
-    degreeFadeRemaining = 0;
+    degreeFade.snap (juce::jlimit (0, PolyFit::maxDegree, juce::roundToInt (polyDegree->load())));
 
     // The fits start again at the target window. Their history was taken
     // with the old input gain and pre-filter, so it could not be kept anyway.
@@ -608,7 +601,7 @@ void PluginProcessor::advanceScope() noexcept
             const auto& fit = fits[0].getActiveFit();
             fit.getNormalisedCoefficients (moment.coefficients);
             moment.windowSamples = fit.getWindowSamples();
-            moment.degree = degreeTo;
+            moment.degree = degreeFade.getTarget();
             moment.lookbackSamples = lookbackSamples;
 
             const auto lowest = -(double) lookbackSamples;
@@ -699,13 +692,10 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
                                  ? 1.0f
                                  : presetTransition.advance ([this, numChannels] (int written) { return isFormedAfterSnap (written, numChannels); });
 
-        const double degreeMix = 1.0 - (double) degreeFadeRemaining / (double) degreeFadeSamples;
-
-        if (degreeFadeRemaining > 0)
-            --degreeFadeRemaining;
+        const auto degree = degreeFade.advance();
 
         // The bell follows channel 0's fit; all channels share its window.
-        peakCut.advance (fits[0], degreeFrom, degreeTo, degreeMix);
+        peakCut.advance (fits[0], degree);
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
@@ -728,7 +718,7 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
                 // position, which all channels share; the samples do not matter.
                 for (auto& frame : frames)
                     if (! juce::exactlyEqual (frame.gain, 0.0f))
-                        frame.tame = EvalSlot::tameGain (fit, frame, degreeFrom, degreeTo, degreeMix);
+                        frame.tame = EvalSlot::tameGain (fit, degree, frame);
 
                 scopeHistory[(size_t) scopeWriteIndex] = fitInput;
 
@@ -750,7 +740,7 @@ void PluginProcessor::processSamples (const std::array<float*, maxChannels>& dat
 
                 if (! juce::exactlyEqual (frame.gain, 0.0f))
                 {
-                    const auto value = EvalSlot::read (fit, frame, degreeFrom, degreeTo, degreeMix);
+                    const auto value = EvalSlot::read (fit, degree, frame);
 
                     if (std::isfinite (value))
                     {

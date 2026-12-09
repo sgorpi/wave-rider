@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "DegreeFade.h"
 #include "FitPair.h"
 #include "ModSources.h"
 
@@ -147,18 +148,12 @@ public:
 
     Reaches getReach (double periodSamples) const noexcept;
 
-    /** The unscaled, unlimited value of the fit for this frame, crossfading
-        between two degrees (degreeMix 0 = degreeFrom, 1 = degreeTo). May be
-        non-finite if the fit is; the caller checks. */
-    static double read (const FitPair& fit, const Frame& frame, int degreeFrom, int degreeTo, double degreeMix) noexcept
+    /** The unscaled, unlimited value of the fit for this frame, crossfaded
+        between the two degrees of a degree change. May be non-finite if the
+        fit is; the caller checks. */
+    static double read (const FitPair& fit, const DegreeMix& degree, const Frame& frame) noexcept
     {
-        const double to = fit.evaluate (frame.positionSamples, degreeTo);
-
-        if (degreeMix >= 1.0 || degreeFrom == degreeTo)
-            return to;
-
-        const double from = fit.evaluate (frame.positionSamples, degreeFrom);
-        return from + degreeMix * (to - from);
+        return degree.blend ([&fit, &frame] (int d) { return fit.evaluate (frame.positionSamples, d); });
     }
 
     /** How far a position lies outside a window of `windowSamples`, in
@@ -208,22 +203,14 @@ public:
         change the gains of the two fits are crossfaded, and during a degree
         change the gains of the two degrees. The frame's amount fades it in:
         exactly 1 while Tame is off. */
-    static double tameGain (const FitPair& fit, const Frame& frame, int degreeFrom, int degreeTo, double degreeMix) noexcept
+    static double tameGain (const FitPair& fit, const DegreeMix& degree, const Frame& frame) noexcept
     {
         if (frame.tameAmount <= 0.0)
             return 1.0;
 
-        const auto gainFor = [&fit, &frame] (int degree) {
-            return fit.crossfaded ([&frame, degree] (const RefreshingFit& f) { return tameCurve (f, frame.basePositionSamples, degree); });
-        };
-
-        double gain = gainFor (degreeTo);
-
-        if (degreeMix < 1.0 && degreeFrom != degreeTo)
-        {
-            const double from = gainFor (degreeFrom);
-            gain = from + degreeMix * (gain - from);
-        }
+        const double gain = degree.blend ([&fit, &frame] (int d) {
+            return fit.crossfaded ([&frame, d] (const RefreshingFit& f) { return tameCurve (f, frame.basePositionSamples, d); });
+        });
 
         return 1.0 + frame.tameAmount * (gain - 1.0);
     }
