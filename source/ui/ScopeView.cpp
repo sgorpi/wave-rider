@@ -6,7 +6,6 @@
 
 #include "ScopeView.h"
 
-#include "../PluginProcessor.h"
 #include "EditorState.h"
 #include "OceanLookAndFeel.h"
 
@@ -132,11 +131,11 @@ namespace ui
     }
 
     //==============================================================================
-    ScopeFeed::ScopeFeed (PluginProcessor& p)
-        : processor (p),
+    ScopeFeed::ScopeFeed (ScopeCapture& s)
+        : scope (s),
           wave (std::make_unique<ScopeSnapshot>())
     {
-        processor.addScopeViewer();
+        scope.addViewer();
         rateHz = editorState::defaultScopeRateHz;
         startTimerHz (markerRateHz);
     }
@@ -145,7 +144,7 @@ namespace ui
     {
         jassert (views.empty()); // the views go first
         stopTimer();
-        processor.removeScopeViewer();
+        scope.removeViewer();
     }
 
     void ScopeFeed::setFrozen (bool shouldFreeze)
@@ -198,7 +197,7 @@ namespace ui
         pendingSeconds += elapsedSeconds;
         sinceWave += elapsedSeconds;
 
-        auto& exchange = processor.getScopeExchange();
+        auto& exchange = scope.getExchange();
 
         if (!exchange.fetch())
             return false;

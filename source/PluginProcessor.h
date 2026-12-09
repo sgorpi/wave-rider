@@ -16,7 +16,7 @@
 #include "dsp/InjectDelay.h"
 #include "dsp/LogGlide.h"
 #include "dsp/SampleDelay.h"
-#include "dsp/ScopeSnapshot.h"
+#include "dsp/ScopeCapture.h"
 #include "dsp/Shaper.h"
 #include "presets/PresetLibrary.h"
 #include "presets/PresetTransition.h"
@@ -152,20 +152,13 @@ public:
     const ModSources& getModSources() const noexcept { return modSources; }
     const EvalSlot::Frame& getSlotFrame (int slot) const noexcept { return frames[(size_t) slot]; }
 
-    /** The scope's data, for the editor. The audio thread takes the fit and
-        the slots at most maxScopeRateHz times per second, and only while at
-        least one viewer is registered, and publishes each snapshot
-        scopeFutureSeconds later with the input of that time included. */
-    static constexpr double maxScopeRateHz = 30.0;
-    static constexpr double scopeHistorySeconds = 0.15;
-    static constexpr double scopeFutureSeconds = 0.05;
-    ScopeExchange& getScopeExchange() noexcept { return scopeExchange; }
+    /** The scope's data, for the editor: register a viewer there and fetch
+        from its exchange. */
+    ScopeCapture& getScope() noexcept { return scope; }
 
     /** Counts the note-ons the audio thread has seen, wrapping around; the
         editor's note light flashes when it changes. Any thread. */
     juce::uint32 getNoteOnCount() const noexcept { return noteOnCount.load (std::memory_order_relaxed); }
-    void addScopeViewer() noexcept { scopeViewers.fetch_add (1, std::memory_order_relaxed); }
-    void removeScopeViewer() noexcept { scopeViewers.fetch_sub (1, std::memory_order_relaxed); }
 
 private:
     static constexpr int maxChannels = 2;
@@ -209,10 +202,8 @@ private:
         inject delay and the dry delay hold enough to read. Audio thread. */
     bool isFormedAfterSnap (int written, int numChannels) const noexcept;
 
-    /** Takes the fit and the slots for the scope, and publishes a snapshot
-        once the input after them has come in. Once per sample, after the
-        channels, while a scope is open. */
-    void advanceScope() noexcept;
+    /** The fit and the slots of the current sample, for the scope. */
+    void fillScopeMoment (ScopeMoment& moment) const noexcept;
 
     // Lookback: the listener may be called on any thread; the latency is
     // reported from the message thread.
@@ -371,31 +362,9 @@ private:
 
     DegreeFade degreeFade;
 
-    // Scope: the fit's input on channel 0, kept for scopeHistorySeconds.
-    std::array<float, ScopeSnapshot::capacity> scopeHistory {};
-    int scopeHistoryLength = 1;
-    int scopeWriteIndex = 0;
-    int scopeFutureSamples = 0;
-    int scopeIntervalSamples = 1;
-    int scopeCountdown = 0;
-    juce::int64 scopeSampleCount = 0; // samples processed while a scope was open
-    bool scopeActive = false; // a scope is open, read once per block
-
-    // The fit and slots taken for a snapshot, waiting for the input after them.
-    struct ScopeCapture
-    {
-        juce::int64 at = 0; // scopeSampleCount of the fit's newest sample
-        ScopeMoment moment;
-    };
-
-    std::array<ScopeCapture, 4> scopeCaptures {}; // a FIFO; scopeFutureSeconds holds at most two
-    int scopeCaptureFirst = 0;
-    int scopeCaptureCount = 0;
+    ScopeCapture scope;
 
     std::atomic<juce::uint32> noteOnCount { 0 };
-
-    std::atomic<int> scopeViewers { 0 };
-    ScopeExchange scopeExchange;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

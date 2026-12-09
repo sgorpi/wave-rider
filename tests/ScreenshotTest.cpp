@@ -68,7 +68,7 @@ TEST_CASE ("Write the README screenshot", "[.screenshot]")
 
     // About 1 s of audio, in steps of the scope's frame rate. The scope
     // fetches after each step, so its view settles as it does on screen.
-    const auto blocksPerFrame = (int) std::ceil (sampleRate / PluginProcessor::maxScopeRateHz / blockSize);
+    const auto blocksPerFrame = (int) std::ceil (sampleRate / ScopeCapture::maxRateHz / blockSize);
 
     for (int frame = 0; frame < 30; ++frame)
     {

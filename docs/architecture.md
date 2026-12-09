@@ -223,7 +223,7 @@ Per block:
 - MIDI: events are applied at their sample offset by splitting the block at each event. The raw bytes are read in place; no `juce::MidiMessage` is built.
 - Host transport for the LFOs (playing, `ppq`, time in samples, tempo) and the LFO phase lock or resync; LFO rates, envelope times and the glide coefficient.
 - Window size target (start a transition if it changed).
-- Scope snapshot (see below).
+- Scope: the viewer count (`ScopeCapture::beginBlock`; see "Scope data").
 
 Outside the audio thread:
 - `lookback` changes call `setLatencySamples` from the message thread: directly when the parameter listener is called there, otherwise through an `AsyncUpdater`. It is also called in `prepareToPlay`, because `L` in samples depends on the sample rate.
@@ -240,7 +240,7 @@ Per channel:
 Shared:
 - `juce::SmoothedValue` per continuous parameter (21 per slot, about 12 global).
 - 2 LFO phases (unwrapped) with their phase-offset smoothers and the last transport time for jump detection, 2 ADSRs, held-note stack (16 entries, fixed array), smoothed note period, a note-on counter.
-- Scope snapshot buffers.
+- `ScopeCapture`: the input ring, the FIFO of four moments and the exchange's three snapshots. All are fixed-size members, not allocated; `prepare` only sets the lengths for the sample rate and clears the ring.
 - The inject kernel table, 513 × 16 floats, built in the processor's constructor.
 
 `reset()` clears all delays and fit state. `getTailLengthSeconds()` returns 0.05 + window length.
@@ -329,12 +329,12 @@ The editor is native JUCE (`source/ui/`). `MainPanel` lays everything out once a
 
 ## Scope data (audio → editor)
 
-The processor keeps the fit's input on channel 0 (after the pre-filter blend) in a ring of 150 ms. While at least one scope is open (`addScopeViewer` / `removeScopeViewer`), the audio thread takes a `ScopeMoment` at most 30 times per second, at a sample:
+`ScopeCapture` (`source/dsp/ScopeCapture.h`) is the audio side of the scope. The processor pushes the fit's input on channel 0 (after the pre-filter blend) into its ring of 150 ms, every sample, also with no scope open, so a scope that opens has history at once. The editor registers a viewer (`addViewer` / `removeViewer`); the count is read once per block. While at least one scope is open, the processor calls `advance` once per sample after the channels, and the module takes a `ScopeMoment` at most 30 times per second, at a sample. It only says when: on a capture sample it calls back, and the processor (`fillScopeMoment`) fills in:
 
 - the 9 normalised coefficients of the fit being read, `W`, the target degree and the Lookback,
 - per slot: whether it is audible, its position, its inject offset (limited to `−L .. +50 ms` as the audio path limits it), and its **reach** (below).
 
-50 ms later it publishes a `ScopeSnapshot` (`source/dsp/ScopeSnapshot.h`): the moment plus the ring in order, so the snapshot holds 100 ms of input up to the fit's newest sample and the 50 ms of input after it. The captures wait in a fixed FIFO of four (at 30 per second and 50 ms, at most two wait at a time). With no scope open nothing is taken or copied, and a scope that opens starts with an empty FIFO.
+50 ms later the module publishes a `ScopeSnapshot` (`source/dsp/ScopeSnapshot.h`): the moment plus the ring in order, so the snapshot holds 100 ms of input up to the fit's newest sample and the 50 ms of input after it. The captures wait in a fixed FIFO of four (at 30 per second and 50 ms, at most two wait at a time). With no scope open nothing is taken or copied, and a scope that opens starts with an empty FIFO.
 
 The snapshot is a fixed-size struct (150 ms at 192 kHz; at higher rates the scope shows less time), so filling it never allocates. It is handed over with a triple buffer (`LatestValueExchange`): the audio thread never waits, and the editor always gets the newest snapshot; snapshots it never fetched are overwritten. The picture is 50 ms behind the audio, which does not show at these redraw rates.
 
@@ -537,7 +537,8 @@ source/
   dsp/PeakCut.{h,cpp}        bell cut at the fit's peak, on the sum of the slots
   dsp/LogGlide.h              corner-free smoother for the pre-filter's cutoff
   dsp/Shaper.{h,cpp}          drive, grit function table, tanh, DC blocker
-  dsp/ScopeSnapshot.h         audio → editor exchange
+  dsp/ScopeSnapshot.h         the scope's moment and snapshot, the audio → editor exchange
+  dsp/ScopeCapture.{h,cpp}    the scope's input ring, capture timing, viewer count and exchange
   ui/OceanLookAndFeel.{h,cpp} colours and drawing of knobs, buttons, boxes
   ui/Controls.{h,cpp}         Knob, Choice, Toggle (each owns its attachment), Section, icons
   ui/ScopeView.{h,cpp}        the scope feed, its axes, and the Live and Step views

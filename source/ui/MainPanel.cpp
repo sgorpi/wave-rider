@@ -11,7 +11,7 @@
 namespace ui
 {
     MainPanel::MainPanel (PluginProcessor& processor)
-        : scopeFeed (processor),
+        : scopeFeed (processor.getScope()),
           header (processor.apvts),
           global (processor, *this, scopeFeed, *this),
           modulation (processor.apvts, [&processor] { return processor.getNoteOnCount(); }),
