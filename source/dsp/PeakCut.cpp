@@ -28,11 +28,11 @@ void PeakCut::snapToTarget() noexcept
         s.fill (0.0);
 }
 
-void PeakCut::advance (const FitPair& fit, int degreeFrom, int degreeTo, double degreeMix) noexcept
+void PeakCut::advance (const FitPair& fit, const DegreeMix& degree) noexcept
 {
-    const auto& to = shapes[(size_t) juce::jlimit (0, PolyFit::maxDegree, degreeTo)];
-    const auto& from = shapes[(size_t) juce::jlimit (0, PolyFit::maxDegree, degreeFrom)];
-    const bool mixing = degreeMix < 1.0 && degreeFrom != degreeTo;
+    const auto shapeOf = [] (int d) -> const Shape& {
+        return shapes[(size_t) juce::jlimit (0, PolyFit::maxDegree, d)];
+    };
 
     bool changed = false;
 
@@ -41,22 +41,14 @@ void PeakCut::advance (const FitPair& fit, int degreeFrom, int degreeTo, double 
         countdown = updateInterval;
 
         // log f for one degree, through the window crossfade.
-        const auto logFrequency = [&fit] (const Shape& shape) {
+        const double logF = degree.blend ([&fit, &shapeOf] (int d) {
+            const auto& shape = shapeOf (d);
             return fit.crossfaded ([&shape] (const RefreshingFit& f) {
                 return std::log (shape.cyclesPerWindow / (double) f.getWindowSamples());
             });
-        };
+        });
 
-        double logF = logFrequency (to);
-        double logQ = std::log (to.q);
-
-        if (mixing)
-        {
-            const double fromF = logFrequency (from);
-            const double fromQ = std::log (from.q);
-            logF = fromF + degreeMix * (logF - fromF);
-            logQ = fromQ + degreeMix * (logQ - fromQ);
-        }
+        const double logQ = degree.blend ([&shapeOf] (int d) { return std::log (shapeOf (d).q); });
 
         frequency = std::min (std::exp (logF), maxFrequency);
         q = std::exp (logQ);
@@ -64,7 +56,7 @@ void PeakCut::advance (const FitPair& fit, int degreeFrom, int degreeTo, double 
         changed = true;
     }
 
-    const double depth = mixing ? from.depth + degreeMix * (to.depth - from.depth) : to.depth;
+    const double depth = degree.blend ([&shapeOf] (int d) { return shapeOf (d).depth; });
     const double db = (double) cutDb.getNextValue() * depth;
 
     if (changed || ! juce::exactlyEqual (db, currentDb))

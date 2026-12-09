@@ -8,6 +8,7 @@
 #include "Parameters.h"
 #include "Randomiser.h"
 #include "StateMigration.h"
+#include "dsp/DegreeFade.h"
 #include "dsp/EvalSlot.h"
 #include "dsp/FitPair.h"
 #include "dsp/ModSources.h"
@@ -368,11 +369,7 @@ private:
     int lookbackTarget = 0; // from the parameter, read once per block
     juce::SmoothedValue<float> lookbackGain;
 
-    // Degree crossfade: degreeFrom fades into degreeTo.
-    int degreeFrom = 3;
-    int degreeTo = 3;
-    int degreeFadeSamples = 1;
-    int degreeFadeRemaining = 0;
+    DegreeFade degreeFade;
 
     // Scope: the fit's input on channel 0, kept for scopeHistorySeconds.
     std::array<float, ScopeSnapshot::capacity> scopeHistory {};

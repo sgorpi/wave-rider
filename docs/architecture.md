@@ -52,7 +52,7 @@ Outside the window the slot's filter gains a lot of level. The gain grows with t
 - The cut is a fraction `s = 0.5` of the law in dB (`EvalSlot::tameStrength`): `g = (N(0) / N(x' W))^(s / 2)`. At `s = 1` and no knee, white noise outside the window is as loud as at `p = 0`. That is too much for music: most of its energy is at low frequencies, where the fit predicts well and gains little. A weaker cut also leaves some of the clipping. A moving average (degree 0) has the same `N` everywhere, so `g = 1`.
 - The cut follows the slot's **base position**: `slotNPosMs`, or `slotNPosCycles` × the glided note period, without the LFO and envelope modulation (and through the mode crossfade). The modulation therefore still swings the level, and a modulated slot can still reach its extremes; only the average level is tamed. This was chosen by ear over following the modulated position, a 150 ms smoothed position, and the farthest or nearest point the modulation can reach.
 - `g` is computed once per slot per sample, for channel 0's fit after its input is pushed. It depends only on the window, the degree and the base position, which all channels share.
-- During a degree crossfade, `g` is computed for both degrees and mixed with the crossfade's amount. During a window crossfade, `FitPair::crossfaded` mixes `g` of the old and the new fit, as it mixes their values.
+- During a degree crossfade (`DegreeFade`), `g` is computed for both degrees and mixed with the crossfade's amount. During a window crossfade, `FitPair::crossfaded` mixes `g` of the old and the new fit, as it mixes their values.
 - Switching Tame fades `g` in and out over 10 ms: `1 + amount × (g − 1)`. Off, the gain is exactly 1 and the slot is bit-identical to one without it.
 - `g` is smooth in the position. Its slope is at most about `63 / W` per sample of position (full law, degree 8, shortest window); the knee and `s < 1` make it gentler.
 - Tame acts before the Ceiling, so the ceiling sees the tamed value.
@@ -78,7 +78,7 @@ A slot at a fixed position is a FIR filter. Inside the window (`p < 0`) it is a 
 - The bell is the symmetric (RBJ) peaking shape, `H(s) = (s² + s A / Q + 1) / (s² + s / (A Q) + 1)` with `A = 10^(cut / 40)`, built as a TPT state-variable filter: damping `k = 1 / (Q A)`, output `x + k (A² − 1) × bandpass`. It stays stable while its frequency moves. At 0 dB the output is the input, bit for bit; the filter runs anyway, so its state is valid when the cut fades in.
 - Q is not the peak's own Q. The bell's Q is its bandwidth at half the cut in dB, and the peak is steeper than a second-order resonance. With the peak's Q, −12 dB lowered the peak by only 6–8 dB (and by 5 dB with the form `x + (g − 1) × bandpass`). The bell's Q is fitted per degree so that the cut is by how much the peak goes down: at −6 dB by 6.0 dB, at −12 dB by 11.6–12.0 dB, for every degree and every position from `½W` outwards. The exception is degree 1 at `½W`, where the peak is only 8.5 dB above DC: there the response becomes flat at −8.5 dB.
 - The bells are wide (Q 0.33–0.90): they also take some level from the slots' neighbouring frequencies. With white noise, a slot at `p = W` drops by about 6 dB at −12 dB.
-- A moving average (degree 0) has no peak, so the cut is 0 there. During a degree crossfade the cut is mixed with the crossfade's amount.
+- A moving average (degree 0) has no peak, so the cut is 0 there. During a degree crossfade (`DegreeFade`) the cut is mixed with the crossfade's amount.
 - The frequency follows the fit being read. During a window crossfade it glides in log frequency between the old and the new window (`FitPair::crossfaded`); during a degree crossfade, between the two degrees, and Q with it. It is updated every 32 samples; the cut (20 ms ramp in dB) every sample.
 - The frequency is limited to 0.45 × the sample rate. With the window at least `degree + 2` samples it never gets there (at most 0.32), so this is only a guard.
 
@@ -163,7 +163,7 @@ FFAL's `OrthogonalPolynomialSlidingWindow` cannot be used on the audio thread as
 - All storage is allocated once, sized for the maximum degree (8) and the maximum window (50 ms at the prepared sample rate).
 - `configure(windowSamples)` recomputes `delta`, `qnorm` and the update coefficients without allocating, and clears the state. It is cheap (O(degree²)).
 - `update(y)` is the FFAL update, always run at degree 8.
-- `evaluate(x, degree)` takes the degree as an argument. Because the basis is orthogonal, the coefficients of a lower-degree fit are simply the first coefficients of the degree-8 fit. Changing `polyDegree` therefore needs no new fit: evaluate at the old and the new degree and crossfade for 10 ms.
+- `evaluate(x, degree)` takes the degree as an argument. Because the basis is orthogonal, the coefficients of a lower-degree fit are simply the first coefficients of the degree-8 fit. Changing `polyDegree` therefore needs no new fit: evaluate at the old and the new degree and crossfade for 10 ms. `DegreeFade` runs this crossfade once for all channels. Each sample it gives a `DegreeMix` (from, to, mix), which the slots, Tame and Peak cut read. A change that arrives during a crossfade waits for it to end.
 - A window of `W` samples carries at most degree `W − 1`. `evaluate` limits the degree to that, so windows shorter than 9 samples work and need no special handling by the caller.
 - Arithmetic is `double`.
 
@@ -529,6 +529,7 @@ source/
   Randomiser.{h,cpp}          grouped randomisation with undo (message thread)
   dsp/PolyFit.{h,cpp}         allocation-free sliding-window fit
   dsp/FitPair.{h,cpp}         A/B fits, window transition, drift refresh
+  dsp/DegreeFade.h            the degree crossfade, shared by all channels
   dsp/EvalSlot.{h,cpp}        position/inject/gain smoothing, evaluate, inject
   dsp/InjectDelay.{h,cpp}     per-slot delay read at L + q with a windowed-sinc kernel
   dsp/SampleDelay.h           whole-sample delay for the dry and bypass paths

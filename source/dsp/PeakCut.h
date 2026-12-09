@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "DegreeFade.h"
 #include "FitPair.h"
 #include "PolyFit.h"
 
@@ -82,9 +83,9 @@ public:
     void snapToTarget() noexcept;
 
     /** Advances the cut by one sample and, every updateInterval samples,
-        moves the bell to the fit's peak. During a degree crossfade
-        (degreeMix 0 = degreeFrom, 1 = degreeTo) the two degrees are mixed. */
-    void advance (const FitPair& fit, int degreeFrom, int degreeTo, double degreeMix) noexcept;
+        moves the bell to the fit's peak. During a degree crossfade the
+        shapes of the two degrees are mixed. */
+    void advance (const FitPair& fit, const DegreeMix& degree) noexcept;
 
     float process (float x, int channel) noexcept
     {

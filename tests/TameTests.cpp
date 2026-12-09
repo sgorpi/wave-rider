@@ -143,7 +143,7 @@ TEST_CASE ("Tame only attenuates, and is exactly 1 where it does nothing", "[tam
     SECTION ("off")
     {
         for (const auto p : { -500.0, -50.0, 0.0, 96.0, 1200.0 })
-            CHECK (EvalSlot::tameGain (fit, frameAt (p, 0.0), degree, degree, 1.0) == 1.0);
+            CHECK (EvalSlot::tameGain (fit, DegreeMix::steady (degree), frameAt (p, 0.0)) == 1.0);
     }
 
     SECTION ("inside the window, from the oldest to the newest sample")
@@ -318,11 +318,11 @@ TEST_CASE ("Tame follows the base position, not the modulation", "[tame]")
 
     auto frame = frameAt (10.0);
     frame.basePositionSamples = 288.0;
-    CHECK (EvalSlot::tameGain (fit, frame, 3, 3, 1.0) == Approx (tame (fit, 288.0, 3)).epsilon (1.0e-12));
+    CHECK (EvalSlot::tameGain (fit, DegreeMix::steady (3), frame) == Approx (tame (fit, 288.0, 3)).epsilon (1.0e-12));
 
     frame.basePositionSamples = -20.0;
     frame.positionSamples = 600.0;
-    CHECK (EvalSlot::tameGain (fit, frame, 3, 3, 1.0) == 1.0);
+    CHECK (EvalSlot::tameGain (fit, DegreeMix::steady (3), frame) == 1.0);
 }
 
 TEST_CASE ("A slot reports its base position", "[tame]")
