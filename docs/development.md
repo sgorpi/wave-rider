@@ -94,9 +94,9 @@ To add a preset, do the same with a new name and raise `factoryPresetCount` in `
 Parameter IDs are a contract ([parameters.md](parameters.md)). Add, never rename or re-range.
 
 1. Add the ID and its range to `source/Parameters.{h,cpp}` and to parameters.md.
-2. Read it in `PluginProcessor` through a cached raw pointer, not by ID on the audio thread.
-3. Give it a control in the editor (component ID = parameter ID), and put it in a randomiser group or in the never-randomised list.
-4. Update the parameter count. It is in four tests: `ParametersTests.cpp`, `ProcessorTests.cpp` ("Foreign or broken state is ignored"), `EditorTests.cpp` ("Every parameter has exactly one control in the editor") and `RandomiserTests.cpp` (the coverage test). A preset holds one parameter fewer (no `bypass`): `numPresetParameters` in `PresetTests.cpp` and `FactoryPresetTests.cpp`.
+2. Read it through a cached raw pointer, never by ID on the audio thread. A slot, LFO or envelope parameter goes into its binder in `source/ParameterBindings.{h,cpp}` (a pointer, a line in `bind` and one in `read`) and gets a row in `tests/ParameterBindingsTests.cpp`. A global parameter gets its own pointer in `PluginProcessor`.
+3. Give it a control in the editor (component ID = parameter ID), and put it in a randomiser group (the table in `Randomiser::getGroupRecords`) or in the never-randomised list.
+4. Raise `numParameters` in `tests/helpers/ParameterHelpers.h`. `numPresetParameters` (no `bypass`) follows from it.
 5. Run the writer (`[.writefactory]`) so every factory preset gets the new ID at its default, and rebuild.
 
 Changing a default also needs the writer: Init is written from the defaults.

@@ -6,9 +6,11 @@
 #pragma once
 
 #include "Parameters.h"
+#include <array>
 #include <bitset>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <optional>
+#include <vector>
 
 /*  Randomises the parameters of the ticked groups and slots by an amount,
     with a one-step undo.
@@ -23,9 +25,8 @@
 */
 class Randomiser
 {
-public:
-    enum class Group
-    {
+  public:
+    enum class Group {
         position,
         positionModulation,
         inject,
@@ -69,12 +70,35 @@ public:
 
     /** Restores the values from before the last apply(), then forgets them. */
     void undo();
-    bool canUndo() const noexcept { return ! snapshot.empty(); }
+    bool canUndo() const noexcept { return !snapshot.empty(); }
 
     /** Forgets the undo snapshot, for a preset load. */
     void clearUndo() noexcept { snapshot.clear(); }
 
-    // The tables, shared by the tests and the editor.
+    /** A random range narrower than the parameter's own, and why. */
+    struct RangeOverride
+    {
+        const char* member; // as in GroupRecord::members
+        juce::Range<float> range; // real units
+        const char* reason;
+    };
+
+    /** One group. For a slot group the members are slot ID suffixes
+        (params::slot), applied to each ticked slot; otherwise parameter IDs. */
+    struct GroupRecord
+    {
+        Group group;
+        const char* name; // display name, as in parameters.md
+        const char* key; // property in the saved settings; never change
+        bool perSlot;
+        std::vector<const char*> members;
+        std::vector<RangeOverride> ranges;
+    };
+
+    // The table, shared by the tests and the editor. The functions below read it.
+
+    /** Every group, in Group order. */
+    static const std::array<GroupRecord, numGroups>& getGroupRecords();
 
     static bool isSlotGroup (Group group) noexcept;
 
@@ -93,7 +117,7 @@ public:
     /** A random range narrower than the parameter's own, in real units, or none. */
     static std::optional<juce::Range<float>> randomRange (const juce::String& paramId);
 
-private:
+  private:
     struct Saved
     {
         juce::RangedAudioParameter* parameter;

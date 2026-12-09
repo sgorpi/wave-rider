@@ -53,7 +53,7 @@ A change is done when the tests pass and pluginval passes. Hidden helper tags (`
 ### Real-time code
 - Nothing in `processBlock` or the code it calls may allocate, lock, or do I/O. Allocate in `prepareToPlay`. Tests check this with `tests/helpers/AllocationCounter`.
 - Keep the safety guards described in architecture.md, "Safety" (slot clamp, non-finite handling, ±2.0 output clip, `ScopedNoDenormals`).
-- Read parameters through the cached raw pointers in `PluginProcessor`, not by ID lookup on the audio thread.
+- Read parameters through cached raw pointers, not by ID lookup on the audio thread. The processor holds them: the globals as its own members, the slot, LFO and envelope parameters in binders (`source/ParameterBindings.{h,cpp}`).
 
 ### Licence headers
 Every own source file starts with:

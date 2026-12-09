@@ -64,14 +64,13 @@ TEST_CASE ("Every parameter is in exactly one randomiser group or never randomis
     RandomiserRig plugin;
     std::map<juce::String, int> count;
 
-    for (int g = 0; g < Randomiser::numGroups; ++g)
+    for (const auto& record : Randomiser::getGroupRecords())
     {
-        const auto group = (Group) g;
-        const auto numSlots = Randomiser::isSlotGroup (group) ? params::numSlots : 1;
+        const auto numSlots = record.perSlot ? params::numSlots : 1;
 
         for (int slot = 1; slot <= numSlots; ++slot)
-            for (const auto& id : Randomiser::parametersIn (group, slot))
-                ++count[id];
+            for (const auto* member : record.members)
+                ++count[record.perSlot ? params::slotId (slot, member) : juce::String (member)];
     }
 
     for (const auto& id : Randomiser::neverRandomised())
@@ -93,6 +92,104 @@ TEST_CASE ("Every parameter is in exactly one randomiser group or never randomis
     }
 
     CHECK (plugin.getParameters().size() == numParameters);
+}
+
+TEST_CASE ("The group table is in Group order and the functions read it", "[random]")
+{
+    const auto& records = Randomiser::getGroupRecords();
+
+    for (int g = 0; g < Randomiser::numGroups; ++g)
+    {
+        const auto group = (Group) g;
+        const auto& record = records[(size_t) g];
+        INFO (record.name);
+
+        CHECK (record.group == group);
+        CHECK (Randomiser::isSlotGroup (group) == record.perSlot);
+        CHECK (Randomiser::getName (group) == juce::String (record.name));
+        CHECK (Randomiser::parametersIn (group, 2).size() == (int) record.members.size());
+    }
+
+    CHECK (Randomiser::parametersIn (Group::position, 3) == juce::StringArray { "slot3PosMs", "slot3PosCycles" });
+    CHECK (Randomiser::parametersIn (Group::lfo, 1)
+           == juce::StringArray { "lfo1RateHz", "lfo1Division", "lfo1Shape", "lfo1Phase", "lfo2RateHz", "lfo2Division", "lfo2Shape", "lfo2Phase" });
+}
+
+TEST_CASE ("The saved randomiser keys never change", "[random][state]")
+{
+    // These names are in saved sessions: literals on purpose.
+    const std::map<Group, juce::String> keys { { Group::position, "position" },
+        { Group::positionModulation, "positionModulation" },
+        { Group::inject, "inject" },
+        { Group::injectModulation, "injectModulation" },
+        { Group::slotLevel, "slotLevel" },
+        { Group::slotSwitches, "slotSwitches" },
+        { Group::levelModulation, "levelModulation" },
+        { Group::fit, "fit" },
+        { Group::lfo, "lfo" },
+        { Group::envelope, "envelope" },
+        { Group::tone, "tone" } };
+
+    REQUIRE (keys.size() == (size_t) Randomiser::numGroups);
+
+    for (const auto& [group, key] : keys)
+        CHECK (Randomiser::getKey (group).toString() == key);
+
+    RandomiserRig plugin;
+    plugin.randomiser.setSettings ({});
+    const auto tree = plugin.apvts.state.getChildWithName ("Randomiser");
+    REQUIRE (tree.isValid());
+
+    juce::StringArray stored;
+
+    for (int i = 0; i < tree.getNumProperties(); ++i)
+        stored.add (tree.getPropertyName (i).toString());
+
+    juce::StringArray expectedNames { "amount", "slot1", "slot2", "slot3", "slot4" };
+
+    for (const auto& [group, key] : keys)
+        expectedNames.add (key);
+
+    stored.sort (false);
+    expectedNames.sort (false);
+    CHECK (stored == expectedNames);
+}
+
+TEST_CASE ("Each narrower random range belongs to its group and gives a reason", "[random]")
+{
+    RandomiserRig plugin;
+    int numNarrowed = 0;
+
+    for (const auto& record : Randomiser::getGroupRecords())
+    {
+        for (const auto& narrower : record.ranges)
+        {
+            INFO (record.name << ": " << narrower.member);
+            const auto isMember = [&] (const char* member) { return juce::String (member) == narrower.member; };
+            CHECK (std::any_of (record.members.begin(), record.members.end(), isMember));
+            CHECK (juce::String (narrower.reason).isNotEmpty());
+
+            for (int slot = 1; slot <= (record.perSlot ? params::numSlots : 1); ++slot)
+            {
+                const auto id = record.perSlot ? params::slotId (slot, narrower.member) : juce::String (narrower.member);
+                const auto range = Randomiser::randomRange (id);
+                REQUIRE (range.has_value());
+                CHECK (*range == narrower.range);
+
+                // Inside the parameter's own range.
+                const auto& own = plugin.apvts.getParameterRange (id);
+                CHECK (narrower.range.getStart() >= own.start);
+                CHECK (narrower.range.getEnd() <= own.end);
+            }
+        }
+    }
+
+    // Slot level and ceiling in four slots, and the two drives.
+    for (auto* p : plugin.getParameters())
+        if (Randomiser::randomRange (dynamic_cast<juce::AudioProcessorParameterWithID*> (p)->paramID))
+            ++numNarrowed;
+
+    CHECK (numNarrowed == 2 * params::numSlots + 2);
 }
 
 TEST_CASE ("Randomiser amount 0 changes nothing", "[random]")
@@ -156,7 +253,7 @@ TEST_CASE ("No value moves by more than the amount", "[random]")
 
         for (const auto& [id, value] : before)
         {
-            if (! isContinuous (plugin.apvts.getParameter (id)))
+            if (!isContinuous (plugin.apvts.getParameter (id)))
                 continue;
 
             if (std::abs (after.at (id) - value) > amount + 1.0e-6f)

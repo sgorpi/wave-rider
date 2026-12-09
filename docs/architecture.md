@@ -394,6 +394,8 @@ Amount `a` (0 .. 1), current normalised value `v`, a uniform random draw `r` in 
 - **Narrower random ranges** (slot level, drives): the target `r` is drawn inside the narrower range, and the formula is unchanged. A current value outside that range moves towards it.
 - **Choices and bools:** with probability `a`, switch to one of the other entries, chosen uniformly.
 
+The groups are one table, `Randomiser::getGroupRecords()`: per group its display name, its key in the saved settings, whether it applies per slot, its members (slot ID suffixes or parameter IDs) and its narrower ranges, each with its reason. The member order is the order of the random draws. The never-randomised list is kept apart and explicit. The coverage test checks that every parameter is in exactly one group or in that list.
+
 Undo is one snapshot of the values before the last Randomise. It is held in the `Randomiser`, not in the state, and not in the host's undo history.
 
 ## Presets
@@ -526,6 +528,7 @@ source/
   PluginProcessor.{h,cpp}     APVTS, processBlock orchestration, state
   PluginEditor.{h,cpp}        top-level editor
   Parameters.{h,cpp}          IDs and createParameterLayout()
+  ParameterBindings.{h,cpp}   the raw parameter values of a slot, LFO or envelope, read into their DSP settings
   Randomiser.{h,cpp}          grouped randomisation with undo (message thread)
   dsp/PolyFit.{h,cpp}         allocation-free sliding-window fit
   dsp/FitPair.{h,cpp}         A/B fits, window transition, drift refresh

@@ -27,54 +27,16 @@ PluginProcessor::PluginProcessor (const presets::Clock& clock)
     lookback = apvts.getRawParameterValue (params::id::lookback);
 
     glideMs = apvts.getRawParameterValue (params::id::glideMs);
-    lfoParams[0] = { apvts.getRawParameterValue (params::id::lfo1RateHz),
-        apvts.getRawParameterValue (params::id::lfo1Sync),
-        apvts.getRawParameterValue (params::id::lfo1Division),
-        apvts.getRawParameterValue (params::id::lfo1Shape),
-        apvts.getRawParameterValue (params::id::lfo1Phase),
-        apvts.getRawParameterValue (params::id::lfo1Restart) };
-    lfoParams[1] = { apvts.getRawParameterValue (params::id::lfo2RateHz),
-        apvts.getRawParameterValue (params::id::lfo2Sync),
-        apvts.getRawParameterValue (params::id::lfo2Division),
-        apvts.getRawParameterValue (params::id::lfo2Shape),
-        apvts.getRawParameterValue (params::id::lfo2Phase),
-        apvts.getRawParameterValue (params::id::lfo2Restart) };
-    envelopeParams[0] = { apvts.getRawParameterValue (params::id::envAttackMs),
-        apvts.getRawParameterValue (params::id::envDecayMs),
-        apvts.getRawParameterValue (params::id::envSustain),
-        apvts.getRawParameterValue (params::id::envReleaseMs),
-        apvts.getRawParameterValue (params::id::envCurve) };
-    envelopeParams[1] = { apvts.getRawParameterValue (params::id::env2AttackMs),
-        apvts.getRawParameterValue (params::id::env2DecayMs),
-        apvts.getRawParameterValue (params::id::env2Sustain),
-        apvts.getRawParameterValue (params::id::env2ReleaseMs),
-        apvts.getRawParameterValue (params::id::env2Curve) };
 
-    for (int n = 1; n <= params::numSlots; ++n)
-    {
-        auto& p = slotParams[(size_t) (n - 1)];
-        p.on = apvts.getRawParameterValue (params::slotId (n, params::slot::on));
-        p.mode = apvts.getRawParameterValue (params::slotId (n, params::slot::mode));
-        p.posMs = apvts.getRawParameterValue (params::slotId (n, params::slot::posMs));
-        p.posCycles = apvts.getRawParameterValue (params::slotId (n, params::slot::posCycles));
-        p.lfo1Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::lfo1Depth));
-        p.lfo2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::lfo2Depth));
-        p.envDepth = apvts.getRawParameterValue (params::slotId (n, params::slot::envDepth));
-        p.env2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::env2Depth));
-        p.injectLfo1Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::injectLfo1Depth));
-        p.injectLfo2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::injectLfo2Depth));
-        p.injectEnvDepth = apvts.getRawParameterValue (params::slotId (n, params::slot::injectEnvDepth));
-        p.injectEnv2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::injectEnv2Depth));
-        p.injectLink = apvts.getRawParameterValue (params::slotId (n, params::slot::injectLink));
-        p.injectMs = apvts.getRawParameterValue (params::slotId (n, params::slot::injectMs));
-        p.gainDb = apvts.getRawParameterValue (params::slotId (n, params::slot::gainDb));
-        p.invert = apvts.getRawParameterValue (params::slotId (n, params::slot::invert));
-        p.levelLfo2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::levelLfo2Depth));
-        p.levelEnv2Depth = apvts.getRawParameterValue (params::slotId (n, params::slot::levelEnv2Depth));
-        p.ceilingDb = apvts.getRawParameterValue (params::slotId (n, params::slot::ceilingDb));
-        p.ceilingShape = apvts.getRawParameterValue (params::slotId (n, params::slot::ceilingShape));
-        p.tame = apvts.getRawParameterValue (params::slotId (n, params::slot::tame));
-    }
+    for (size_t n = 0; n < lfoParameters.size(); ++n)
+        lfoParameters[n] = LfoParameters::bind (apvts, (int) n);
+
+    for (size_t n = 0; n < envelopeParameters.size(); ++n)
+        envelopeParameters[n] = EnvelopeParameters::bind (apvts, (int) n);
+
+    for (size_t n = 0; n < slotParameters.size(); ++n)
+        slotParameters[n] = SlotParameters::bind (apvts, (int) n);
+
     peakCutDb = apvts.getRawParameterValue (params::id::peakCutDb);
     evalDriveDb = apvts.getRawParameterValue (params::id::evalDriveDb);
     evalGritType = apvts.getRawParameterValue (params::id::evalGritType);
@@ -331,53 +293,16 @@ void PluginProcessor::updateTargets (const ModSources::Transport& transport) noe
     mod.glideMs = glideMs->load();
     mod.transport = transport;
 
-    for (size_t n = 0; n < envelopeParams.size(); ++n)
-    {
-        const auto& p = envelopeParams[n];
-        mod.envelopes[n] = { p.attackMs->load(), p.decayMs->load(), p.sustain->load(), p.releaseMs->load(), p.curve->load() };
-    }
+    for (size_t n = 0; n < envelopeParameters.size(); ++n)
+        mod.envelopes[n] = envelopeParameters[n].read();
 
-    for (size_t n = 0; n < lfoParams.size(); ++n)
-    {
-        const auto& p = lfoParams[n];
-        mod.lfos[n].rateHz = p.rateHz->load();
-        mod.lfos[n].sync = p.sync->load() >= 0.5f;
-        mod.lfos[n].division = juce::roundToInt (p.division->load());
-        mod.lfos[n].shape = juce::roundToInt (p.shape->load());
-        mod.lfos[n].phaseDegrees = p.phase->load();
-        mod.lfos[n].restart = juce::roundToInt (p.restart->load());
-    }
+    for (size_t n = 0; n < lfoParameters.size(); ++n)
+        mod.lfos[n] = lfoParameters[n].read();
 
     modSources.setSettings (mod);
 
     for (size_t n = 0; n < slots.size(); ++n)
-    {
-        const auto& p = slotParams[n];
-
-        EvalSlot::Targets targets;
-        targets.on = p.on->load() >= 0.5f;
-        targets.noteMode = p.mode->load() >= 0.5f;
-        targets.positionMs = p.posMs->load();
-        targets.positionCycles = p.posCycles->load();
-        targets.lfo1DepthPercent = p.lfo1Depth->load();
-        targets.lfo2DepthPercent = p.lfo2Depth->load();
-        targets.envDepthPercent = p.envDepth->load();
-        targets.env2DepthPercent = p.env2Depth->load();
-        targets.injectLfo1DepthPercent = p.injectLfo1Depth->load();
-        targets.injectLfo2DepthPercent = p.injectLfo2Depth->load();
-        targets.injectEnvDepthPercent = p.injectEnvDepth->load();
-        targets.injectEnv2DepthPercent = p.injectEnv2Depth->load();
-        targets.injectMs = p.injectMs->load();
-        targets.injectLink = p.injectLink->load() >= 0.5f;
-        targets.gainDb = p.gainDb->load();
-        targets.invert = p.invert->load() >= 0.5f;
-        targets.levelLfo2DepthPercent = p.levelLfo2Depth->load();
-        targets.levelEnv2DepthPercent = p.levelEnv2Depth->load();
-        targets.ceilingDb = p.ceilingDb->load();
-        targets.logCeiling = p.ceilingShape->load() >= 0.5f;
-        targets.tame = p.tame->load() >= 0.5f;
-        slots[n].setTargets (targets);
-    }
+        slots[n].setTargets (slotParameters[n].read());
 
     const auto degree = juce::jlimit (0, PolyFit::maxDegree, juce::roundToInt (polyDegree->load()));
 

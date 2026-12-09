@@ -15,11 +15,6 @@ namespace
     {
         return "slot" + juce::String (slot);
     }
-
-    juce::String lfoId (int lfo, const char* suffix)
-    {
-        return "lfo" + juce::String (lfo) + suffix;
-    }
 }
 
 std::bitset<Randomiser::numGroups> Randomiser::Settings::defaultGroups() noexcept
@@ -43,7 +38,7 @@ Randomiser::Settings Randomiser::getSettings() const
     Settings settings;
     const auto tree = apvts.state.getChildWithName (settingsType);
 
-    if (! tree.isValid())
+    if (!tree.isValid())
         return settings;
 
     settings.amountPercent = juce::jlimit (0.0f, 100.0f, (float) tree.getProperty (amountKey, settings.amountPercent));
@@ -88,14 +83,14 @@ void Randomiser::apply (const Settings& settings, juce::Random& random)
 
     for (int g = 0; g < numGroups; ++g)
     {
-        if (! settings.groups[(size_t) g])
+        if (!settings.groups[(size_t) g])
             continue;
 
         const auto group = (Group) g;
 
         for (int slot = 1; slot <= (isSlotGroup (group) ? params::numSlots : 1); ++slot)
         {
-            if (isSlotGroup (group) && ! settings.slots[(size_t) slot - 1])
+            if (isSlotGroup (group) && !settings.slots[(size_t) slot - 1])
                 continue;
 
             for (const auto& paramId : parametersIn (group, slot))
@@ -175,117 +170,110 @@ void Randomiser::set (juce::RangedAudioParameter& parameter, float normalised)
 }
 
 //==============================================================================
+const std::array<Randomiser::GroupRecord, Randomiser::numGroups>& Randomiser::getGroupRecords()
+{
+    using namespace params;
+
+    // The order of the members is the order of the random draws.
+    static const std::array<GroupRecord, numGroups> records { {
+        { Group::position, "Position", "position", true, { slot::posMs, slot::posCycles }, {} },
+        { Group::positionModulation, "Position modulation", "positionModulation", true, { slot::lfo1Depth, slot::lfo2Depth, slot::envDepth, slot::env2Depth }, {} },
+        { Group::inject, "Inject", "inject", true, { slot::injectMs }, {} },
+        { Group::injectModulation, "Inject modulation", "injectModulation", true, { slot::injectLfo1Depth, slot::injectLfo2Depth, slot::injectEnvDepth, slot::injectEnv2Depth }, {} },
+        { Group::slotLevel,
+            "Slot level",
+            "slotLevel",
+            true,
+            { slot::gainDb, slot::ceilingDb, slot::ceilingShape },
+            { { slot::gainDb, { -24.0f, 0.0f }, "so that four slots cannot all jump to +12 dB" },
+                { slot::ceilingDb, { -12.0f, 24.0f }, "so that a slot does not land on a quiet square wave" } } },
+        { Group::slotSwitches, "Slot switches", "slotSwitches", true, { slot::mode, slot::injectLink, slot::invert, slot::tame }, {} },
+        { Group::levelModulation, "Level modulation", "levelModulation", true, { slot::levelLfo2Depth, slot::levelEnv2Depth }, {} },
+        { Group::fit, "Fit", "fit", false, { id::polyDegree, id::polyWindowMs, id::preFilterHz }, {} },
+        { Group::lfo,
+            "LFO shape and rate",
+            "lfo",
+            false,
+            { id::lfo1RateHz, id::lfo1Division, id::lfo1Shape, id::lfo1Phase, id::lfo2RateHz, id::lfo2Division, id::lfo2Shape, id::lfo2Phase },
+            {} },
+        { Group::envelope,
+            "Envelope and glide",
+            "envelope",
+            false,
+            { id::envAttackMs, id::envDecayMs, id::envSustain, id::envReleaseMs, id::envCurve, id::env2AttackMs, id::env2DecayMs, id::env2Sustain, id::env2ReleaseMs, id::env2Curve, id::glideMs },
+            {} },
+        { Group::tone,
+            "Tone",
+            "tone",
+            false,
+            { id::peakCutDb, id::evalDriveDb, id::evalGritType, id::evalGrit, id::totalDriveDb, id::totalGritType, id::totalGrit },
+            { { id::evalDriveDb, { 0.0f, 18.0f }, "the lower half of the 0 .. 36 dB range" },
+                { id::totalDriveDb, { 0.0f, 18.0f }, "the lower half of the 0 .. 36 dB range" } } },
+    } };
+
+    return records;
+}
+
+namespace
+{
+    const Randomiser::GroupRecord& recordFor (Group group) noexcept
+    {
+        const auto& record = Randomiser::getGroupRecords()[(size_t) group];
+        jassert (record.group == group);
+        return record;
+    }
+}
+
 bool Randomiser::isSlotGroup (Group group) noexcept
 {
-    switch (group)
-    {
-        case Group::position:
-        case Group::positionModulation:
-        case Group::inject:
-        case Group::injectModulation:
-        case Group::slotLevel:
-        case Group::slotSwitches:
-        case Group::levelModulation:
-            return true;
-        case Group::fit:
-        case Group::lfo:
-        case Group::envelope:
-        case Group::tone:
-            return false;
-    }
-
-    return false;
+    return recordFor (group).perSlot;
 }
 
 juce::String Randomiser::getName (Group group)
 {
-    switch (group)
-    {
-        case Group::position: return "Position";
-        case Group::positionModulation: return "Position modulation";
-        case Group::inject: return "Inject";
-        case Group::injectModulation: return "Inject modulation";
-        case Group::slotLevel: return "Slot level";
-        case Group::slotSwitches: return "Slot switches";
-        case Group::levelModulation: return "Level modulation";
-        case Group::fit: return "Fit";
-        case Group::lfo: return "LFO shape and rate";
-        case Group::envelope: return "Envelope and glide";
-        case Group::tone: return "Tone";
-    }
-
-    return {};
+    return recordFor (group).name;
 }
 
 juce::Identifier Randomiser::getKey (Group group)
 {
-    switch (group)
-    {
-        case Group::position: return "position";
-        case Group::positionModulation: return "positionModulation";
-        case Group::inject: return "inject";
-        case Group::injectModulation: return "injectModulation";
-        case Group::slotLevel: return "slotLevel";
-        case Group::slotSwitches: return "slotSwitches";
-        case Group::levelModulation: return "levelModulation";
-        case Group::fit: return "fit";
-        case Group::lfo: return "lfo";
-        case Group::envelope: return "envelope";
-        case Group::tone: return "tone";
-    }
-
-    return "unknown";
+    return recordFor (group).key;
 }
 
 juce::StringArray Randomiser::parametersIn (Group group, int slot)
 {
-    using namespace params;
+    const auto& record = recordFor (group);
+    juce::StringArray ids;
 
-    const auto inSlot = [slot] (std::initializer_list<const char*> suffixes) {
-        juce::StringArray ids;
+    for (const auto* member : record.members)
+        ids.add (record.perSlot ? params::slotId (slot, member) : juce::String (member));
 
-        for (const auto* suffix : suffixes)
-            ids.add (slotId (slot, suffix));
-
-        return ids;
-    };
-
-    switch (group)
-    {
-        case Group::position: return inSlot ({ slot::posMs, slot::posCycles });
-        case Group::positionModulation: return inSlot ({ slot::lfo1Depth, slot::lfo2Depth, slot::envDepth, slot::env2Depth });
-        case Group::inject: return inSlot ({ slot::injectMs });
-        case Group::injectModulation: return inSlot ({ slot::injectLfo1Depth, slot::injectLfo2Depth, slot::injectEnvDepth, slot::injectEnv2Depth });
-        case Group::slotLevel: return inSlot ({ slot::gainDb, slot::ceilingDb, slot::ceilingShape });
-        case Group::slotSwitches: return inSlot ({ slot::mode, slot::injectLink, slot::invert, slot::tame });
-        case Group::levelModulation: return inSlot ({ slot::levelLfo2Depth, slot::levelEnv2Depth });
-        case Group::fit: return { id::polyDegree, id::polyWindowMs, id::preFilterHz };
-
-        case Group::lfo:
-        {
-            juce::StringArray ids;
-
-            for (int lfo = 1; lfo <= 2; ++lfo)
-                for (const auto* suffix : { "RateHz", "Division", "Shape", "Phase" })
-                    ids.add (lfoId (lfo, suffix));
-
-            return ids;
-        }
-
-        case Group::envelope: return { id::envAttackMs, id::envDecayMs, id::envSustain, id::envReleaseMs, id::envCurve, id::env2AttackMs, id::env2DecayMs, id::env2Sustain, id::env2ReleaseMs, id::env2Curve, id::glideMs };
-        case Group::tone: return { id::peakCutDb, id::evalDriveDb, id::evalGritType, id::evalGrit, id::totalDriveDb, id::totalGritType, id::totalGrit };
-    }
-
-    return {};
+    return ids;
 }
 
 juce::StringArray Randomiser::neverRandomised()
 {
     using namespace params;
 
-    juce::StringArray ids { id::inputGainDb, id::outputGainDb, id::mix, id::hardClipOn, id::hardClipDb, id::bypass,
-        id::wetMode, id::lookback, id::lfo1Sync, id::lfo2Sync, id::lfo1Restart, id::lfo2Restart };
+    juce::StringArray ids {
+        // They set levels and safety, not the character of the sound.
+        id::inputGainDb,
+        id::outputGainDb,
+        id::mix,
+        id::hardClipOn,
+        id::hardClipDb,
+        id::bypass,
+        // Residual changes what the plugin is for, not how it sounds.
+        id::wetMode,
+        // It changes the reported latency.
+        id::lookback,
+        // They tie the plugin to the host's tempo and transport.
+        id::lfo1Sync,
+        id::lfo2Sync,
+        id::lfo1Restart,
+        id::lfo2Restart,
+    };
 
+    // The slots you have switched on are the ones you are working with.
     for (int n = 1; n <= numSlots; ++n)
         ids.add (slotId (n, slot::on));
 
@@ -294,21 +282,11 @@ juce::StringArray Randomiser::neverRandomised()
 
 std::optional<juce::Range<float>> Randomiser::randomRange (const juce::String& paramId)
 {
-    using namespace params;
-
-    if (paramId == id::evalDriveDb || paramId == id::totalDriveDb)
-        return juce::Range<float> (0.0f, 18.0f);
-
-    for (int n = 1; n <= numSlots; ++n)
-    {
-        // So that four slots cannot all jump to +12 dB.
-        if (paramId == slotId (n, slot::gainDb))
-            return juce::Range<float> (-24.0f, 0.0f);
-
-        // So that a slot does not land on a quiet square wave.
-        if (paramId == slotId (n, slot::ceilingDb))
-            return juce::Range<float> (-12.0f, 24.0f);
-    }
+    for (const auto& record : getGroupRecords())
+        for (const auto& narrower : record.ranges)
+            for (int n = 1; n <= (record.perSlot ? params::numSlots : 1); ++n)
+                if (paramId == (record.perSlot ? params::slotId (n, narrower.member) : juce::String (narrower.member)))
+                    return narrower.range;
 
     return std::nullopt;
 }
