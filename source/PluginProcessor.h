@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "ParameterBindings.h"
 #include "Parameters.h"
 #include "Randomiser.h"
 #include "StateMigration.h"
@@ -172,61 +173,18 @@ class PluginProcessor : public juce::AudioProcessor,
     // The preset dip's audio-thread side.
     presets::Transition::AudioSide presetTransition;
 
-    struct SlotParams
-    {
-        std::atomic<float>* on = nullptr;
-        std::atomic<float>* mode = nullptr;
-        std::atomic<float>* posMs = nullptr;
-        std::atomic<float>* posCycles = nullptr;
-        std::atomic<float>* lfo1Depth = nullptr;
-        std::atomic<float>* lfo2Depth = nullptr;
-        std::atomic<float>* envDepth = nullptr;
-        std::atomic<float>* env2Depth = nullptr;
-        std::atomic<float>* injectLfo1Depth = nullptr;
-        std::atomic<float>* injectLfo2Depth = nullptr;
-        std::atomic<float>* injectEnvDepth = nullptr;
-        std::atomic<float>* injectEnv2Depth = nullptr;
-        std::atomic<float>* injectLink = nullptr;
-        std::atomic<float>* injectMs = nullptr;
-        std::atomic<float>* gainDb = nullptr;
-        std::atomic<float>* invert = nullptr;
-        std::atomic<float>* levelLfo2Depth = nullptr;
-        std::atomic<float>* levelEnv2Depth = nullptr;
-        std::atomic<float>* ceilingDb = nullptr;
-        std::atomic<float>* ceilingShape = nullptr;
-        std::atomic<float>* tame = nullptr;
-    };
-
     std::atomic<float>* inputGainDb = nullptr;
     std::atomic<float>* preFilterHz = nullptr;
     std::atomic<float>* polyDegree = nullptr;
     std::atomic<float>* polyWindowMs = nullptr;
     std::atomic<float>* lookback = nullptr;
 
-    struct LfoParams
-    {
-        std::atomic<float>* rateHz = nullptr;
-        std::atomic<float>* sync = nullptr;
-        std::atomic<float>* division = nullptr;
-        std::atomic<float>* shape = nullptr;
-        std::atomic<float>* phase = nullptr;
-        std::atomic<float>* restart = nullptr;
-    };
-
-    struct EnvelopeParams
-    {
-        std::atomic<float>* attackMs = nullptr;
-        std::atomic<float>* decayMs = nullptr;
-        std::atomic<float>* sustain = nullptr;
-        std::atomic<float>* releaseMs = nullptr;
-        std::atomic<float>* curve = nullptr;
-    };
+    // Per slot, LFO and envelope: read once per block into their settings.
+    std::array<SlotParameters, params::numSlots> slotParameters;
+    std::array<LfoParameters, ModSources::numLfos> lfoParameters;
+    std::array<EnvelopeParameters, ModSources::numEnvelopes> envelopeParameters;
 
     std::atomic<float>* glideMs = nullptr;
-    std::array<LfoParams, ModSources::numLfos> lfoParams;
-    std::array<EnvelopeParams, ModSources::numEnvelopes> envelopeParams;
-
-    std::array<SlotParams, params::numSlots> slotParams;
     std::atomic<float>* peakCutDb = nullptr;
     std::atomic<float>* evalDriveDb = nullptr;
     std::atomic<float>* evalGritType = nullptr;
