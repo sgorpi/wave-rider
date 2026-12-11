@@ -322,6 +322,8 @@ The editor is native JUCE (`source/ui/`). `MainPanel` lays everything out once a
 ```
 
 - **Two knob sizes** (`ui::knobSize`). Main knobs (cell 64 × 70, dial 42) everywhere, except the modulation depths, which are smaller (cell 50 × 70, dial 34). A depth knob keeps its name and value on the same lines as a main knob, so a row of mixed knobs reads straight across.
+- **Knob input** (`KnobSlider`, for every knob and the randomiser's Amount): JUCE's own drag handling is replaced. A drag moves by the mouse's movement since the last drag event (right and up is more), so a modifier pressed or released mid-drag does not jump: 250 px for the full range, 2500 px with Cmd/Ctrl or Shift. It keeps the position along the range unsnapped, so small moves add up on Degree. One drag is one host gesture, which starts at the first move. A press released without a move opens a `ValueEntry` when it was on the value line, or on the dial with Cmd/Ctrl or Shift; the value line itself is display-only. Double-click returns to the default.
+- **Value entry** (`ValueEntry`): a text field over the value line, a child of the nearest component marked as a popup layer: `MainPanel`, or the randomiser options inside their modal call-out, where an entry outside would be blocked. Return or a click anywhere outside (a global mouse listener) applies, as one gesture; Escape cancels. A focus loss does not close it, because a Linux host moves the focus around for a while after a click (`FocusRequest`, shared with the overlays).
 - **Slot matrix** (`SlotRow`, `SlotMatrix`): one row per slot, with the columns in `SlotRow::Columns`, so the same control sits at the same x in every slot. The chain between READ and INJECT is the slot's Link; while it is lit, Inject is disabled.
 - **Scope**: one `ScopeFeed` fetches the snapshots (see "Scope data") and keeps what the views draw: the held wave, the time axis and the Step fit. The strip under the global knobs and the large view both draw from it: the exchange has a single reader, and both views always agree. The mode menu (Live, Step, Off) sits at the strip's top left and sets the mode of both; it is saved in the `Editor` child as `scopeMode`. The expand button sits at the top right. The large view opens over the Modulation section, which hides while it is open; Global and the slots stay usable. Off disables the expand button and closes the large view. Rate and Freeze are in the large view and act on the feed, so on the strip as well. Whether the large view is open is not saved. See "Scope views".
 - **Randomiser options**: Randomise, ▾ and Undo sit in Global. ▾, or a right click on Randomise, opens the amount and the tick boxes in a `juce::CallOutBox` that is a child of the panel, not a native window, so it scales with the editor. It stays open while boxes are ticked; a click outside closes it. The options component lives as long as the editor, so its settings are always in view of the tests.
@@ -546,6 +548,9 @@ source/
   dsp/ScopeCapture.{h,cpp}    the scope's input ring, capture timing, viewer count and exchange
   ui/OceanLookAndFeel.{h,cpp} colours and drawing of knobs, buttons, boxes
   ui/Controls.{h,cpp}         Knob, Choice, Toggle (each owns its attachment), Section, icons
+  ui/KnobSlider.{h,cpp}       a knob's slider: drag, fine drag, click to type a value
+  ui/ValueEntry.{h,cpp}       the text field to type a value
+  ui/FocusRequest.{h,cpp}     keyboard focus that survives a Linux host's focus delay
   ui/ScopeView.{h,cpp}        the scope feed, its axes, and the Live, Step and Off views
   ui/SlotRow.{h,cpp}          the slot matrix: one row per slot
   ui/Sections.{h,cpp}         header, global, scope, tone and modulation sections

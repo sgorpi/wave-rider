@@ -16,7 +16,7 @@ namespace ui
     */
     class RandomOptions : public juce::Component
     {
-    public:
+      public:
         static constexpr int width = 440;
         static constexpr int height = 150;
 
@@ -29,18 +29,18 @@ namespace ui
         void resized() override;
         void parentHierarchyChanged() override;
 
-        juce::Slider& getAmountSlider() noexcept { return amountSlider; }
+        KnobSlider& getAmountSlider() noexcept { return amountSlider; }
         juce::ToggleButton& getGroupToggle (Randomiser::Group group) noexcept { return groupToggles[(size_t) group]; }
         juce::ToggleButton& getSlotToggle (int slot) noexcept { return slotToggles[(size_t) slot - 1]; }
         juce::ToggleButton& getAllToggle() noexcept { return allToggle; }
 
-    private:
+      private:
         void storeSettings();
 
         Randomiser& randomiser;
 
         juce::Label amountLabel { {}, "Amount" };
-        juce::Slider amountSlider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
+        KnobSlider amountSlider;
         std::array<juce::ToggleButton, Randomiser::numGroups> groupToggles;
         std::array<juce::ToggleButton, params::numSlots> slotToggles;
         juce::ToggleButton allToggle { "All groups" };
@@ -58,7 +58,7 @@ namespace ui
     */
     class RandomControls : public juce::Component
     {
-    public:
+      public:
         RandomControls (Randomiser& randomiser, juce::Component& popupParent);
         ~RandomControls() override;
 
@@ -77,16 +77,16 @@ namespace ui
         juce::Button& getOptionsButton() noexcept { return optionsButton; }
         juce::TextButton& getUndoButton() noexcept { return undoButton; }
         RandomOptions& getOptions() noexcept { return options; }
-        juce::Slider& getAmountSlider() noexcept { return options.getAmountSlider(); }
+        KnobSlider& getAmountSlider() noexcept { return options.getAmountSlider(); }
         juce::ToggleButton& getGroupToggle (Randomiser::Group group) noexcept { return options.getGroupToggle (group); }
         juce::ToggleButton& getSlotToggle (int slot) noexcept { return options.getSlotToggle (slot); }
         juce::ToggleButton& getAllToggle() noexcept { return options.getAllToggle(); }
 
-    private:
+      private:
         /** A right click opens the options instead of randomising. */
         class RandomiseButton : public juce::TextButton
         {
-        public:
+          public:
             using juce::TextButton::TextButton;
             std::function<void()> onRightClick;
 

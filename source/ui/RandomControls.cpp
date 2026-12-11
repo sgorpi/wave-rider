@@ -14,6 +14,9 @@ namespace ui
     {
         setAccent (*this, colours::slot (2));
 
+        // It sits in a modal call-out: a value entry outside it would be blocked.
+        ValueEntry::markAsPopupLayer (*this);
+
         amountLabel.setJustificationType (juce::Justification::centred);
         amountLabel.setFont (juce::FontOptions (11.0f));
         amountSlider.setRange (0.0, 100.0, 1.0);
@@ -116,7 +119,7 @@ namespace ui
         auto left = area.removeFromLeft (knobSize::mainWidth + 16);
         area.removeFromLeft (gap);
         amountLabel.setBounds (left.removeFromTop (13));
-        amountSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, left.getWidth(), 15);
+        amountSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, true, left.getWidth(), 15);
         amountSlider.setBounds (left.removeFromTop (knobSize::height - 13).withSizeKeepingCentre (knobSize::mainWidth, knobSize::height - 13));
         left.removeFromTop (8);
         slotsCaption = left.removeFromTop (captionHeight);
@@ -163,7 +166,7 @@ namespace ui
 
     void RandomControls::RandomiseButton::mouseUp (const juce::MouseEvent& e)
     {
-        if (! e.mods.isPopupMenu())
+        if (!e.mods.isPopupMenu())
             juce::TextButton::mouseUp (e);
     }
 

@@ -43,7 +43,7 @@ Tags that start with `.` do not run by default. Run them by tag:
 | `[.writefactory]` | Rewrites the factory presets. See "Changing a factory preset". |
 | `[.prefiltersweep]` | Prints the high-frequency artifacts of fast pre-filter sweeps, per degree, position and block size. See architecture.md, "Pre-filter". |
 | `[.screenshot]` | Writes `docs/images/wave-rider.png` for the README: Tidal Flange on a sawtooth chord, at 2× (2400 × 1220). Run it from the repository root. |
-| `[.layoutshot]` | Renders the editor with a few slots on to `$WAVE_RIDER_SCREENSHOT` (a `.png` path). `WAVE_RIDER_SCREENSHOT_SCALE=2` for a sharper image; `WAVE_RIDER_SCREENSHOT_OVERLAY=saveas`, `rename` or `replace` opens that preset overlay; `scope` opens the large scope, `random` the randomiser options. `WAVE_RIDER_SCREENSHOT_SCOPE_MODE=Live` or `Step` picks the scope's view. |
+| `[.layoutshot]` | Renders the editor with a few slots on to `$WAVE_RIDER_SCREENSHOT` (a `.png` path). `WAVE_RIDER_SCREENSHOT_SCALE=2` for a sharper image; `WAVE_RIDER_SCREENSHOT_OVERLAY=saveas`, `rename` or `replace` opens that preset overlay; `scope` opens the large scope, `random` the randomiser options, `value` the value entry on Slot 1's LFO 1 depth. `WAVE_RIDER_SCREENSHOT_SCOPE_MODE=Live`, `Step` or `Off` picks the scope's view. |
 | `[.golden-write]` | Writes the golden render reference. See "Golden render". |
 | `[.golden]` | Compares the output with the golden render reference. See "Golden render". |
 

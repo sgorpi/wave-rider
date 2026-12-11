@@ -123,8 +123,7 @@ namespace ui
             break;
         }
 
-        focusTarget = nullptr;
-        stopTimer();
+        focus.stop();
     }
 
     void Overlay::focusFirstField()
@@ -143,7 +142,7 @@ namespace ui
 
         // Not yet arrived: count the one on its way.
         for (size_t i = 0; i < fields.size(); ++i)
-            if (fields[i] == focusTarget.getComponent())
+            if (fields[i] == focus.getTarget())
                 return (int) i;
 
         return -1;
@@ -160,31 +159,6 @@ namespace ui
         const auto current = indexOfFocusedField();
         const auto next = current < 0 ? (delta > 0 ? 0 : count - 1) : ((current + delta) % count + count) % count;
         requestFocus (*fields[(size_t) next]);
-    }
-
-    void Overlay::requestFocus (juce::Component& component)
-    {
-        focusTarget = &component;
-        focusRetryUntilMs = juce::Time::getMillisecondCounter() + focusRetryMs;
-        tryFocus();
-        startTimer (15);
-    }
-
-    void Overlay::tryFocus()
-    {
-        if (auto* target = focusTarget.getComponent(); target != nullptr && target->isShowing() && ! target->hasKeyboardFocus (false))
-            target->grabKeyboardFocus();
-    }
-
-    void Overlay::timerCallback()
-    {
-        tryFocus();
-
-        if (juce::Time::getMillisecondCounter() >= focusRetryUntilMs)
-        {
-            stopTimer();
-            focusTarget = nullptr;
-        }
     }
 
     void Overlay::styleButton (juce::TextButton& button, bool primary)
@@ -355,7 +329,7 @@ namespace ui
     void MessageDialog::cancel()
     {
         // A note with only OK: Escape means OK.
-        if (! hasCancelButton())
+        if (!hasCancelButton())
             confirm();
         else if (onCancel != nullptr)
             onCancel();
