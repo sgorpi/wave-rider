@@ -6,16 +6,12 @@
 #include "PluginEditor.h"
 
 #include "ui/EditorState.h"
-#include "ui/WheelSteps.h"
 
 PluginEditor::PluginEditor (PluginProcessor& p)
     : AudioProcessorEditor (&p),
       processorRef (p),
       panel (p)
 {
-    // Temporary: the wheel steps are tuned in a host with a file.
-    ui::wheel::loadStepsFile();
-
     // After adding the panel: a child added later does not hear of the change,
     // and its sliders would keep text boxes made by the default look.
     addAndMakeVisible (panel);

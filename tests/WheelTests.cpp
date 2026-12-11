@@ -56,7 +56,7 @@ namespace
     /** `notches` notches of a mouse wheel; up is positive. */
     juce::MouseWheelDetails notches (double n)
     {
-        return wheelOf (0.0f, (float) (n * ui::wheel::current().notchDelta));
+        return wheelOf (0.0f, (float) (n * ui::wheel::Steps {}.notchDelta));
     }
 
     void scroll (juce::Component& c, double n, Mods mods = {})
@@ -163,7 +163,8 @@ TEST_CASE ("A linear wheel step snaps to its grid", "[wheel]")
 
     // A float parameter holds -3.0 a little off; it is still on the grid.
     CHECK (step (Kind::decibel, (double) -2.9999998f, 1, dbRange) == Approx (-2.5));
-    CHECK (step (Kind::position, (double) 0.03f, 1, { -25.0, 25.0 }) == Approx (0.04));
+    CHECK (step (Kind::position, (double) 0.15f, 1, { -25.0, 25.0 }) == Approx (0.2));
+    CHECK (step (Kind::position, 0.123, -1, { -25.0, 25.0 }) == Approx (0.1));
     CHECK (step (Kind::inject, 0.0, -1, { -20.0, 50.0 }) == Approx (-0.1));
     CHECK (step (Kind::cycles, -1.0, 1, { -2.0, 2.0 }) == Approx (-0.99));
     CHECK (step (Kind::percent, 33.3, 1, { -100.0, 100.0 }) == Approx (33.5));
@@ -172,7 +173,7 @@ TEST_CASE ("A linear wheel step snaps to its grid", "[wheel]")
     {
         CHECK (step (Kind::decibel, -3.17, 1, dbRange, true) == Approx (-3.15));
         CHECK (step (Kind::percent, 50.0, -1, { 0.0, 100.0 }, true) == Approx (49.95));
-        CHECK (step (Kind::position, 0.0, 1, { -25.0, 25.0 }, true) == Approx (0.001));
+        CHECK (step (Kind::position, 0.0, 1, { -25.0, 25.0 }, true) == Approx (0.005));
     }
 
     SECTION ("it stops at the ends")
@@ -261,29 +262,8 @@ TEST_CASE ("Whole numbers and choices step by one", "[wheel]")
     CHECK (step (Kind::choice, 2.0, 2, { 0.0, 5.0 }) == Approx (4.0));
 }
 
-TEST_CASE ("The steps file sets steps over the defaults", "[wheel]")
+TEST_CASE ("The settings folder on Linux is ~/.config/Wave Rider", "[wheel]")
 {
-    const auto steps = ui::wheel::parseSteps ("dB 1\n"
-                                              "  fine 5   # a comment\n"
-                                              "ratio 2\n"
-                                              "percent\n"
-                                              "phase -3\n"
-                                              "nonsense 4\n"
-                                              "# glide 9\n");
-    const ui::wheel::Steps defaults;
-
-    CHECK (steps.decibel == Approx (1.0));
-    CHECK (steps.fine == Approx (5.0));
-    CHECK (steps.semitones == Approx (2.0));
-    CHECK (steps.percent == Approx (defaults.percent));
-    CHECK (steps.phase == Approx (defaults.phase));
-    CHECK (steps.glide == Approx (defaults.glide));
-}
-
-TEST_CASE ("The steps file sits in the plugin's settings folder", "[wheel]")
-{
-    CHECK (ui::wheel::getStepsFile().getParentDirectory() == ui::routingHint::getSettingsFolder());
-
 #if JUCE_LINUX
     // Not JUCE's PropertiesFile default, which is ~/Wave Rider.
     if (juce::SystemStats::getEnvironmentVariable ("XDG_CONFIG_HOME", {}).isEmpty())
@@ -296,7 +276,7 @@ TEST_CASE ("Wheel events add up to whole notches", "[wheel]")
     juce::Component c;
     c.setSize (10, 10);
     ui::wheel::WheelRun run;
-    const auto& steps = ui::wheel::current();
+    const ui::wheel::Steps steps;
 
     SECTION ("a mouse notch is one step")
     {

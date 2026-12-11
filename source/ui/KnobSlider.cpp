@@ -32,7 +32,7 @@ namespace ui
 
     double KnobSlider::pixelsForFullDrag (const juce::ModifierKeys& mods) noexcept
     {
-        return isFine (mods) ? pixelsForFullRange * wheel::current().fine : pixelsForFullRange;
+        return isFine (mods) ? pixelsForFullRange * wheel::Steps {}.fine : pixelsForFullRange;
     }
 
     juce::Label* KnobSlider::getValueBox() const
