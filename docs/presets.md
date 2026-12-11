@@ -179,25 +179,35 @@ The same order is used in the menu.
 
 ## Factory set
 
-23 presets in one flat list: Init first, then the rest alphabetically (see "Order"). Each was tuned and signed off by ear. The files in `presets/factory/` are the truth; this table only lists them.
+33 presets in one flat list: Init first, then the rest alphabetically (see "Order"). Each was tuned and signed off by ear. The files in `presets/factory/` are the truth; this table only lists them.
 
 | Name | Author | Comment |
 |------|--------|---------|
 | Init | Sgorpi | Start here. Defaults, near-transparent. |
+| 303 chorus crackle | Tex-nd | subtle chorus and crackle |
 | 909 kick breather | Tex-nd | 909 kick breathing in your neck |
 | 909 kick style | Tex-nd | aggressive distortion |
 | 909 tail | Tex-nd | Brings out a tail and a transient |
+| 909 tail static | Tex-nd | Brings out a tail and a transient |
 | Brine Clip | Sgorpi | Thick and loud. |
 | Chorus Tide | Sgorpi | Chorus. |
 | Click Harvest | Sgorpi | Transient grit. |
 | Comb Breaker | Sgorpi | Stepping combs. |
 | Crushed Shell | Sgorpi | Lo-fi. |
 | Doppler Pass | Sgorpi | A source passing by, back and forth. |
+| Fart in a can | Sgorpi | brrrlmpp |
 | Fold Tide | Sgorpi | Moving foldback. |
 | Formant Drift | Sgorpi | Vowel-like drift. |
 | Future Splatter | Sgorpi | Predictive distortion that follows how fast the input moves. |
+| Kick crusher | Tex-nd | crushing your kick |
+| Kick italo | Tex-nd | Input a moderately distorted kick and turn the filter and degree knobs |
+| Kick jumpy | Tex-nd | Got some bounce |
+| Kick rider | Tex-nd | Put in a distorted kick |
+| Nervous Note | Tex-nd | Note following Vibrato weirdness |
 | Note Comb | Sgorpi | Play a MIDI note: a comb tuned to it (notes above about 50 Hz). |
+| Note overtone | Sgorpi | Residual of a fit evaluated at a fraction of a note-position |
 | Note Seer | Sgorpi | Play MIDI notes: the prediction follows the pitch. |
+| Plucker | Sgorpi | Plucks |
 | Presence Push | Sgorpi | Subtle edge and air. |
 | Residue | Sgorpi | Clicks, noise and transients only. |
 | Seasick | Sgorpi | Wide vibrato. |

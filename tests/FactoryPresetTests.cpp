@@ -25,7 +25,7 @@ namespace
 
 
     /** Change this together with the files in presets/factory/. */
-    constexpr size_t factoryPresetCount = 23;
+    constexpr size_t factoryPresetCount = 33;
 
     /** The author the writer puts on the presets it writes. */
     constexpr const char* factoryAuthor = "Sgorpi";
