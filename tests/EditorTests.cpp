@@ -3,6 +3,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+#include "helpers/EditorHelpers.h"
 #include "helpers/ParameterHelpers.h"
 
 #include <PluginEditor.h>
@@ -19,38 +20,6 @@
 namespace
 {
     using Group = Randomiser::Group;
-
-    /** Opens the editor the way a host does, and closes it again at the end. */
-    struct OpenEditor
-    {
-        explicit OpenEditor (PluginProcessor& p)
-            : plugin (p),
-              editor (dynamic_cast<PluginEditor*> (p.createEditorIfNeeded()))
-        {
-            REQUIRE (editor != nullptr);
-        }
-
-        ~OpenEditor()
-        {
-            plugin.editorBeingDeleted (editor);
-            delete editor;
-        }
-
-        PluginProcessor& plugin;
-        PluginEditor* editor;
-    };
-
-    juce::Component* findById (juce::Component& root, const juce::String& id)
-    {
-        if (root.getComponentID() == id)
-            return &root;
-
-        for (auto* child : root.getChildren())
-            if (auto* found = findById (*child, id))
-                return found;
-
-        return nullptr;
-    }
 
     int countById (juce::Component& root, const juce::String& id)
     {
@@ -84,11 +53,6 @@ namespace
                 return false;
 
         return true;
-    }
-
-    void settle()
-    {
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
     }
 }
 
@@ -943,6 +907,12 @@ TEST_CASE ("Editor layout screenshot", "[.layoutshot]")
         {
             open.editor->getPanel().getRandomControls().openOptions();
             settle();
+        }
+        else if (overlay == "value")
+        {
+            auto* knob = dynamic_cast<ui::Knob*> (findById (*open.editor, "slot1Lfo1Depth"));
+            REQUIRE (knob != nullptr);
+            knob->getSlider().openValueEntry();
         }
         else if (overlay == "rename")
         {

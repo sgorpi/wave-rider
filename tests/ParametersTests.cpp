@@ -293,4 +293,53 @@ TEST_CASE ("Skewed ranges behave as documented", "[parameters]")
         CHECK (level->getText (0.0f, 32) == "-inf");
         CHECK (level->convertFrom0to1 (level->getValueForText ("-inf")) == Approx (-60.0f));
     }
+
+    SECTION ("floats show their value with a fixed number of decimals per kind")
+    {
+        const auto text = [&plugin] (const juce::String& paramId, float value) {
+            auto* p = plugin.apvts.getParameter (paramId);
+            REQUIRE (p != nullptr);
+            return p->getText (p->convertTo0to1 (value), 32);
+        };
+
+        CHECK (text ("inputGainDb", -3.175f) == "-3.17");
+        CHECK (text ("hardClipDb", -24.0f) == "-24.00");
+        CHECK (text ("slot1GainDb", -6.0f) == "-6.00");
+        CHECK (text ("slot1Lfo1Depth", -100.0f) == "-100.00");
+        CHECK (text ("mix", 50.0f) == "50.00");
+        CHECK (text ("envAttackMs", 5.0f) == "5.00");
+        CHECK (text ("glideMs", 20.0f) == "20.00");
+        CHECK (text ("lfo1Phase", 112.5f) == "112.50");
+        CHECK (text ("slot1PosMs", 0.25f) == "0.250");
+        CHECK (text ("slot1InjectMs", -1.5f) == "-1.500");
+        CHECK (text ("slot1PosCycles", -1.0f) == "-1.000");
+        CHECK (text ("polyWindowMs", 2.0f) == "2.000");
+        CHECK (text ("lfo1RateHz", 0.25f) == "0.250");
+        CHECK (text ("preFilterHz", 20000.0f) == "20000.0");
+    }
+
+    SECTION ("typed text: a unit, a decimal comma, k on Hz, and the ends")
+    {
+        const auto value = [&plugin] (const juce::String& paramId, const juce::String& text) {
+            auto* p = plugin.apvts.getParameter (paramId);
+            REQUIRE (p != nullptr);
+            return p->convertFrom0to1 (p->getValueForText (text));
+        };
+
+        CHECK (value ("preFilterHz", "1.5k") == Approx (1500.0f).epsilon (1.0e-4));
+        CHECK (value ("preFilterHz", "1.5 kHz") == Approx (1500.0f).epsilon (1.0e-4));
+        CHECK (value ("preFilterHz", "1500 Hz") == Approx (1500.0f).epsilon (1.0e-4));
+        CHECK (value ("lfo1RateHz", "0,5") == Approx (0.5f).epsilon (1.0e-4));
+        CHECK (value ("envAttackMs", "1.5k") == Approx (1.5f).epsilon (1.0e-4)); // k only on Hz
+        CHECK (value ("inputGainDb", "+3 dB") == Approx (3.0f));
+
+        // Out of range: the ends, never a NaN, on every kind of range.
+        CHECK (value ("preFilterHz", "-5") == Approx (20.0f));
+        CHECK (value ("preFilterHz", "100k") == Approx (20000.0f));
+        CHECK (value ("inputGainDb", "-inf") == Approx (-24.0f));
+        CHECK (value ("glideMs", "-inf") == Approx (0.0f));
+        CHECK (value ("slot1InjectMs", "inf") == Approx (50.0f));
+        CHECK (value ("slot1PosMs", "-inf") == Approx (-25.0f));
+        CHECK (value ("slot1GainDb", "-100") == Approx (-60.0f));
+    }
 }

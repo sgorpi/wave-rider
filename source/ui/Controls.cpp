@@ -58,7 +58,7 @@ namespace ui
         label.setColour (juce::Label::textColourId, colours::text);
         label.setInterceptsMouseClicks (false, false);
 
-        slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 15);
+        slider.setTextBoxStyle (juce::Slider::TextBoxBelow, true, 70, 15);
         slider.setPopupDisplayEnabled (false, false, nullptr);
         slider.setDoubleClickReturnValue (true, (double) parameter (apvts, paramId).convertFrom0to1 (parameter (apvts, paramId).getDefaultValue()));
         slider.setTooltip (parameter (apvts, paramId).getName (64));
@@ -81,7 +81,7 @@ namespace ui
 
         auto area = getLocalBounds();
         label.setBounds (area.removeFromTop (labelHeight));
-        slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, area.getWidth(), valueHeight);
+        slider.setTextBoxStyle (juce::Slider::TextBoxBelow, true, area.getWidth(), valueHeight);
 
         // A depth dial sits low in the space a main dial would take, so the
         // value below it is on the same line.

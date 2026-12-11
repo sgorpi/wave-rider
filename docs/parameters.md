@@ -9,6 +9,7 @@ This is the contract. IDs are camelCase and never change after the first release
 - "Sym. skew" means the range is skewed symmetrically around 0 so that small values near the centre get most of the knob travel. Zero sits where it would on a linear knob (the middle for a symmetric range, 2/7 of the way for `slotNInjectMs`), and each side follows a square law: half-way from zero to an end gives a quarter of that end's value.
 - "Log skew" is a true logarithmic mapping: equal knob travel per octave.
 - Smoothing "block" means the value is read once per block with no ramp; "none" means a switch.
+- **Text** (what the editor and the host show): dB, %, envelope times, Glide and Phase with 2 decimals; Position, Inject, Cycles, Window and LFO Rate with 3; the pre-filter with 1. A slot Level at the bottom of its range shows `-inf`. Typed text is a number, optionally followed by the unit; a decimal comma counts as a point. On the Hz parameters a `k` multiplies by 1000 (`1.5k`, `1.5 kHz`). `-inf` and `inf` give the ends of the range; any value out of range is clamped.
 
 ## Global: input and fit
 

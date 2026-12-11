@@ -23,6 +23,7 @@ namespace ui
             addAndMakeVisible (c);
 
         addChildComponent (scope);
+        ValueEntry::markAsPopupLayer (*this);
 
         global.getScopeStrip().onExpand = [this] (bool open) { showLargeScope (open); };
         scope.onClose = [this] { showLargeScope (false); };
@@ -33,7 +34,7 @@ namespace ui
     void MainPanel::showLargeScope (bool shouldShow)
     {
         scope.setVisible (shouldShow);
-        modulation.setVisible (! shouldShow);
+        modulation.setVisible (!shouldShow);
         global.getScopeStrip().getExpandButton().setToggleState (shouldShow, juce::dontSendNotification);
 
         if (shouldShow)
@@ -94,7 +95,7 @@ namespace ui
     {
         routingServices = std::move (services);
 
-        if (routingServices == nullptr || ! routingHint::shouldShow (*routingServices))
+        if (routingServices == nullptr || !routingHint::shouldShow (*routingServices))
             return;
 
         const auto host = routingServices->getHost();

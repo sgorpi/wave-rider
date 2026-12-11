@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "FocusRequest.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 
 /*  The preset librarian's overlays: Save As, Rename, and the confirms and
@@ -23,7 +25,7 @@ namespace ui
         top of the dialog that asked for it, and Cancel goes back to it. */
     class OverlayHost
     {
-    public:
+      public:
         virtual ~OverlayHost() = default;
 
         virtual void showOverlay (std::unique_ptr<Overlay> overlay) = 0;
@@ -38,10 +40,9 @@ namespace ui
 
     /** A dimmed cover with a card in the middle. Escape cancels, Return
         confirms, Tab and Shift+Tab cycle through the fields. */
-    class Overlay : public juce::Component,
-                    private juce::Timer
+    class Overlay : public juce::Component
     {
-    public:
+      public:
         Overlay (const juce::String& title, int cardWidth, int cardHeight);
 
         /** What Escape and a Cancel button do. */
@@ -61,18 +62,11 @@ namespace ui
         void moveFocus (int delta);
 
         /** Gives `component` the keyboard focus, and keeps asking for it for
-            a short while.
-
-            A plugin window inside a Linux host gets the system's keyboard
-            focus only some time after the click that asked for it. Until
-            then, JUCE drops a focus request, and when the focus does arrive
-            it goes back to whichever component had it last, not the field
-            that was clicked. Asking again until the window's focus has
-            settled puts it where the user wanted it. */
-        void requestFocus (juce::Component& component);
+            a short while: see FocusRequest. */
+        void requestFocus (juce::Component& component) { focus.request (component); }
 
         /** The component the overlay is still trying to focus, if any. */
-        juce::Component* getFocusTarget() const noexcept { return focusTarget.getComponent(); }
+        juce::Component* getFocusTarget() const noexcept { return focus.getTarget(); }
 
         const juce::String& getTitle() const noexcept { return title; }
 
@@ -84,25 +78,19 @@ namespace ui
         bool keyPressed (const juce::KeyPress&) override;
         void mouseDown (const juce::MouseEvent&) override;
 
-    protected:
+      protected:
         /** Lay out the card's content inside `area`, below the title. */
         virtual void layoutCard (juce::Rectangle<int> area) = 0;
 
         static void styleButton (juce::TextButton& button, bool primary);
 
-    private:
-        /** How long requestFocus keeps asking. */
-        static constexpr juce::uint32 focusRetryMs = 1000;
-
+      private:
         int indexOfFocusedField();
-        void timerCallback() override;
-        void tryFocus();
 
         juce::String title;
         int cardWidth, cardHeight;
 
-        juce::Component::SafePointer<juce::Component> focusTarget;
-        juce::uint32 focusRetryUntilMs = 0;
+        FocusRequest focus;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Overlay)
     };
@@ -110,9 +98,8 @@ namespace ui
     /** Save As (name, author, comment and folder) or Rename (name only). */
     class PresetNameDialog : public Overlay
     {
-    public:
-        enum class Mode
-        {
+      public:
+        enum class Mode {
             saveAs,
             rename
         };
@@ -148,7 +135,7 @@ namespace ui
         juce::TextButton& getConfirmButton() noexcept { return confirmButton; }
         juce::TextButton& getCancelButton() noexcept { return cancelButton; }
 
-    private:
+      private:
         void layoutCard (juce::Rectangle<int> area) override;
         void updateConfirmButton();
 
@@ -166,7 +153,7 @@ namespace ui
     /** A question with a confirm and a cancel button, or a note with only OK. */
     class MessageDialog : public Overlay
     {
-    public:
+      public:
         /** An empty `cancelText` leaves out the cancel button. */
         MessageDialog (const juce::String& title,
             const juce::String& message,
@@ -187,7 +174,7 @@ namespace ui
         juce::TextButton& getCancelButton() noexcept { return cancelButton; }
         bool hasCancelButton() const noexcept { return cancelButton.isVisible(); }
 
-    private:
+      private:
         void layoutCard (juce::Rectangle<int> area) override;
 
         juce::String message;

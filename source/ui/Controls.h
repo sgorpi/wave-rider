@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "KnobSlider.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -29,29 +31,29 @@ namespace ui
         inline constexpr int depthDial = 34;
     }
 
-    /** A rotary knob with its name above and its value below. */
+    /** A rotary knob with its name above and its value below. The mouse
+        handling is KnobSlider's. */
     class Knob : public juce::Component
     {
-    public:
+      public:
         /** Main for every knob outside the modulation depths. A depth dial is
             smaller; its name and value stay on the same lines as a main
             knob's, so a row of mixed knobs reads straight across. */
-        enum class Size
-        {
+        enum class Size {
             main,
             depth
         };
 
         Knob (Apvts& apvts, const juce::String& paramId, const juce::String& name, Size size = Size::main);
 
-        juce::Slider& getSlider() noexcept { return slider; }
+        KnobSlider& getSlider() noexcept { return slider; }
         Size getKnobSize() const noexcept { return size; }
         void resized() override;
 
-    private:
+      private:
         Size size;
         juce::Label label;
-        juce::Slider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
+        KnobSlider slider;
         Apvts::SliderAttachment attachment;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Knob)
@@ -60,7 +62,7 @@ namespace ui
     /** A choice parameter as a drop-down, with its name above. */
     class Choice : public juce::Component
     {
-    public:
+      public:
         Choice (Apvts& apvts, const juce::String& paramId, const juce::String& name);
 
         juce::ComboBox& getBox() noexcept { return box; }
@@ -72,7 +74,7 @@ namespace ui
         /** Puts the name on the left of the box, in `width`, instead of above it. */
         void setLabelOnLeft (int width);
 
-    private:
+      private:
         juce::Label label;
         juce::ComboBox box;
         int labelHeight = 14;
@@ -98,11 +100,11 @@ namespace ui
         while toggled on, like a toggle. */
     class GlyphButton : public juce::Button
     {
-    public:
+      public:
         GlyphButton (const juce::String& name, Glyph glyph);
         void paintButton (juce::Graphics&, bool isHighlighted, bool isDown) override;
 
-    private:
+      private:
         Glyph glyph;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GlyphButton)
@@ -111,7 +113,7 @@ namespace ui
     /** A bool parameter as a button that lights up while on. */
     class Toggle : public juce::TextButton
     {
-    public:
+      public:
         Toggle (Apvts& apvts, const juce::String& paramId, const juce::String& buttonText);
 
         /** Draws an icon instead of the text; the text stays as the button's name. */
@@ -119,7 +121,7 @@ namespace ui
 
         void paintButton (juce::Graphics&, bool isHighlighted, bool isDown) override;
 
-    private:
+      private:
         Glyph glyph;
         Apvts::ButtonAttachment attachment;
 
@@ -131,10 +133,10 @@ namespace ui
         themselves follow their parameters through their attachments. */
     class ParameterWatcher
     {
-    public:
+      public:
         ParameterWatcher (Apvts& apvts, const juce::String& paramId, std::function<void (float)> onChange);
 
-    private:
+      private:
         juce::ParameterAttachment attachment;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ParameterWatcher)
@@ -143,7 +145,7 @@ namespace ui
     /** A rounded panel with a title. Lay the children out in getContentBounds(). */
     class Section : public juce::Component
     {
-    public:
+      public:
         static constexpr int titleHeight = 22;
 
         explicit Section (const juce::String& title);
@@ -154,7 +156,7 @@ namespace ui
         /** Space on the right of the title bar, for small controls. */
         juce::Rectangle<int> getTitleBarRight (int width) const;
 
-    private:
+      private:
         juce::String title;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Section)
