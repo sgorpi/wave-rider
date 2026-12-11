@@ -12,6 +12,7 @@
 #include <ui/Controls.h>
 #include <ui/EditorState.h>
 #include <ui/MainPanel.h>
+#include <ui/RoutingHint.h>
 #include <ui/WheelSteps.h>
 
 using Catch::Approx;
@@ -277,6 +278,17 @@ TEST_CASE ("The steps file sets steps over the defaults", "[wheel]")
     CHECK (steps.percent == Approx (defaults.percent));
     CHECK (steps.phase == Approx (defaults.phase));
     CHECK (steps.glide == Approx (defaults.glide));
+}
+
+TEST_CASE ("The steps file sits in the plugin's settings folder", "[wheel]")
+{
+    CHECK (ui::wheel::getStepsFile().getParentDirectory() == ui::routingHint::getSettingsFolder());
+
+#if JUCE_LINUX
+    // Not JUCE's PropertiesFile default, which is ~/Wave Rider.
+    if (juce::SystemStats::getEnvironmentVariable ("XDG_CONFIG_HOME", {}).isEmpty())
+        CHECK (ui::routingHint::getSettingsFolder() == juce::File ("~/.config/Wave Rider"));
+#endif
 }
 
 TEST_CASE ("Wheel events add up to whole notches", "[wheel]")

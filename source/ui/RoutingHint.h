@@ -18,8 +18,7 @@
 */
 namespace ui::routingHint
 {
-    enum class Host
-    {
+    enum class Host {
         other, // no hint
         abletonLive,
         logic,
@@ -28,7 +27,7 @@ namespace ui::routingHint
 
     class Services
     {
-    public:
+      public:
         virtual ~Services() = default;
 
         virtual Host getHost() const = 0;
@@ -47,6 +46,11 @@ namespace ui::routingHint
     /** The hint's title and text for a host; empty for Host::other. */
     juce::String getTitle (Host host);
     juce::String getSteps (Host host);
+
+    /** The plugin's per-user settings folder: ~/.config/Wave Rider on Linux,
+        ~/Library/Application Support/Wave Rider on macOS (inside the
+        container for the AUv3), %APPDATA%\Wave Rider on Windows. */
+    juce::File getSettingsFolder();
 
     /** The key of a host's flag in the settings file. Never change. */
     juce::String getFlagKey (Host host);

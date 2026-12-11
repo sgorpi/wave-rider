@@ -29,7 +29,7 @@ namespace ui::routingHint
 
         class DefaultServices final : public Services
         {
-        public:
+          public:
             Host getHost() const override { return host; }
 
             bool isDismissed (Host h) const override
@@ -47,20 +47,17 @@ namespace ui::routingHint
                 }
             }
 
-        private:
+          private:
             juce::PropertiesFile* getFile() const
             {
                 if (file == nullptr)
                 {
-                    // ~/.config on Linux, ~/Library/Application Support on
-                    // macOS (inside the container for the AUv3), AppData on
-                    // Windows.
+                    // The file is named here: on Linux, JUCE's own choice of
+                    // folder would be ~/Wave Rider.
                     juce::PropertiesFile::Options options;
                     options.applicationName = "Wave Rider";
-                    options.filenameSuffix = "settings";
-                    options.folderName = "Wave Rider";
                     options.osxLibrarySubFolder = "Application Support";
-                    file = std::make_unique<juce::PropertiesFile> (options);
+                    file = std::make_unique<juce::PropertiesFile> (getSettingsFolder().getChildFile ("Wave Rider.settings"), options);
                 }
 
                 return file.get();
@@ -71,6 +68,15 @@ namespace ui::routingHint
         };
     }
 
+    juce::File getSettingsFolder()
+    {
+#if JUCE_MAC || JUCE_IOS
+        return juce::File ("~/Library/Application Support/Wave Rider");
+#else
+        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Wave Rider");
+#endif
+    }
+
     std::unique_ptr<Services> createDefaultServices()
     {
         return std::make_unique<DefaultServices>();
@@ -79,17 +85,21 @@ namespace ui::routingHint
     bool shouldShow (const Services& services)
     {
         const auto host = services.getHost();
-        return host != Host::other && ! services.isDismissed (host);
+        return host != Host::other && !services.isDismissed (host);
     }
 
     juce::String getTitle (Host host)
     {
         switch (host)
         {
-            case Host::abletonLive: return "Playing notes into Wave Rider in Live";
-            case Host::logic: return "Playing notes into Wave Rider in Logic";
-            case Host::flStudio: return "Playing notes into Wave Rider in FL Studio";
-            case Host::other: break;
+            case Host::abletonLive:
+                return "Playing notes into Wave Rider in Live";
+            case Host::logic:
+                return "Playing notes into Wave Rider in Logic";
+            case Host::flStudio:
+                return "Playing notes into Wave Rider in FL Studio";
+            case Host::other:
+                break;
         }
 
         return {};
@@ -120,7 +130,8 @@ namespace ui::routingHint
                          "1. In the plugin wrapper's settings (the gear icon), set a MIDI input port.\n"
                          "2. Add a MIDI Out channel, set its port to the same number, and play the notes there.";
 
-            case Host::other: break;
+            case Host::other:
+                break;
         }
 
         return {};
@@ -130,10 +141,14 @@ namespace ui::routingHint
     {
         switch (host)
         {
-            case Host::abletonLive: return "routingHintDismissed.abletonLive";
-            case Host::logic: return "routingHintDismissed.logic";
-            case Host::flStudio: return "routingHintDismissed.flStudio";
-            case Host::other: break;
+            case Host::abletonLive:
+                return "routingHintDismissed.abletonLive";
+            case Host::logic:
+                return "routingHintDismissed.logic";
+            case Host::flStudio:
+                return "routingHintDismissed.flStudio";
+            case Host::other:
+                break;
         }
 
         return {};
