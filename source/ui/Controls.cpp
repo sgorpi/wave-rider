@@ -27,6 +27,22 @@ namespace ui
             return box;
         }
 
+        // Passes a wheel event over `from` (a name label, say) to its child
+        // `to`, as the child's own event: if the child passes it back up, it
+        // goes on to the parents and does not come round again.
+        void forwardWheel (juce::Component& from, juce::Component& to, const juce::MouseEvent& e, const juce::MouseWheelDetails& details)
+        {
+            if (e.originalComponent != &from)
+            {
+                from.juce::Component::mouseWheelMove (e, details);
+                return;
+            }
+
+            const auto r = e.getEventRelativeTo (&to);
+            to.mouseWheelMove (juce::MouseEvent (e.source, r.position, e.mods, e.pressure, e.orientation, e.rotation, e.tiltX, e.tiltY, &to, &to, e.eventTime, r.mouseDownPosition, e.mouseDownTime, e.getNumberOfClicks(), e.mouseWasDraggedSinceMouseDown()),
+                details);
+        }
+
         juce::Font captionFont()
         {
             return juce::Font (juce::FontOptions (11.0f));
@@ -62,6 +78,7 @@ namespace ui
         slider.setPopupDisplayEnabled (false, false, nullptr);
         slider.setDoubleClickReturnValue (true, (double) parameter (apvts, paramId).convertFrom0to1 (parameter (apvts, paramId).getDefaultValue()));
         slider.setTooltip (parameter (apvts, paramId).getName (64));
+        slider.setWheelKind (wheel::kindOf (parameter (apvts, paramId)));
 
         const auto unit = parameter (apvts, paramId).getLabel();
 
@@ -72,6 +89,17 @@ namespace ui
 
         addAndMakeVisible (label);
         addAndMakeVisible (slider);
+    }
+
+    Knob::~Knob()
+    {
+        // The attachment goes first; it must still hear the end of a gesture.
+        slider.endGestures();
+    }
+
+    void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& details)
+    {
+        forwardWheel (*this, slider, e, details);
     }
 
     void Knob::resized()
@@ -92,10 +120,51 @@ namespace ui
     }
 
     //==============================================================================
+    WheelBox::WheelBox()
+    {
+        // Our own handling replaces JUCE's.
+        setScrollWheelEnabled (false);
+    }
+
+    void WheelBox::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& details)
+    {
+        if (!wheelEnabled || !isEnabled() || isPopupActive())
+        {
+            juce::Component::mouseWheelMove (e, details); // to the parent
+            return;
+        }
+
+        const auto notches = wheelRun.add (e, details);
+        const auto index = getSelectedItemIndex();
+
+        if (notches == 0 || index < 0)
+            return;
+
+        // Up is the item above: a lower index.
+        const auto next = juce::roundToInt (wheel::step (wheel::Kind::choice, index, -notches, false, { 0.0, (double) (getNumItems() - 1) }));
+
+        if (next == index)
+            return;
+
+        if (onWheelSelect)
+            onWheelSelect (next);
+        else
+            setSelectedItemIndex (next, juce::sendNotificationSync);
+    }
+
+    //==============================================================================
     Choice::Choice (Apvts& apvts, const juce::String& paramId, const juce::String& name)
         : attachment (apvts, paramId, filled (box, apvts, paramId))
     {
         setComponentID (paramId);
+
+        // Through the parameter, so that a scroll is one gesture; the
+        // attachment then updates the box.
+        auto& p = parameter (apvts, paramId);
+        box.setWheelEnabled (wheel::kindOf (p).has_value());
+        box.onWheelSelect = [&p] (int index) { p.setValueNotifyingHost (p.convertTo0to1 ((float) index)); };
+        box.getWheelRun().onBegin = [&p] { p.beginChangeGesture(); };
+        box.getWheelRun().onEnd = [&p] { p.endChangeGesture(); };
 
         label.setText (name, juce::dontSendNotification);
         label.setJustificationType (juce::Justification::centredLeft);
@@ -106,6 +175,11 @@ namespace ui
 
         addAndMakeVisible (label);
         addAndMakeVisible (box);
+    }
+
+    void Choice::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& details)
+    {
+        forwardWheel (*this, box, e, details);
     }
 
     void Choice::setLabelHeight (int height)

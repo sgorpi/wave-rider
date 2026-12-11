@@ -46,7 +46,7 @@ namespace ui
         void resized() override;
 
         ScopeView& getScopeView() noexcept { return view; }
-        juce::ComboBox& getModeBox() noexcept { return modeBox; }
+        WheelBox& getModeBox() noexcept { return modeBox; }
         juce::Button& getExpandButton() noexcept { return expandButton; }
 
         /** Called with the expand button's new state. */
@@ -59,7 +59,7 @@ namespace ui
 
         juce::ValueTree& pluginState;
         ScopeView view;
-        juce::ComboBox modeBox;
+        WheelBox modeBox;
         GlyphButton expandButton;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScopeStrip)
@@ -80,7 +80,7 @@ namespace ui
 
         ScopeView& getScopeView() noexcept { return scope; }
         juce::TextButton& getFreezeButton() noexcept { return freezeButton; }
-        juce::ComboBox& getRateBox() noexcept { return rateBox; }
+        WheelBox& getRateBox() noexcept { return rateBox; }
         juce::Button& getCloseButton() noexcept { return closeButton; }
 
         std::function<void()> onClose;
@@ -89,7 +89,7 @@ namespace ui
         juce::ValueTree& pluginState;
         ScopeView scope;
         juce::TextButton freezeButton { "Freeze" };
-        juce::ComboBox rateBox;
+        WheelBox rateBox;
         GlyphButton closeButton;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScopeSection)

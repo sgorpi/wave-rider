@@ -20,6 +20,7 @@ namespace ui
         amountLabel.setJustificationType (juce::Justification::centred);
         amountLabel.setFont (juce::FontOptions (11.0f));
         amountSlider.setRange (0.0, 100.0, 1.0);
+        amountSlider.setWheelKind (wheel::Kind::percent); // whole percent: the wheel steps by at least the interval
         amountSlider.setTextValueSuffix (" %");
         amountSlider.setDoubleClickReturnValue (true, (double) Randomiser::Settings().amountPercent);
         amountSlider.setTooltip ("How far each value moves towards a random one. 100 % is fully random.");

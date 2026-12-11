@@ -45,10 +45,14 @@ namespace ui
         };
 
         Knob (Apvts& apvts, const juce::String& paramId, const juce::String& name, Size size = Size::main);
+        ~Knob() override;
 
         KnobSlider& getSlider() noexcept { return slider; }
         Size getKnobSize() const noexcept { return size; }
         void resized() override;
+
+        /** The wheel over the name turns the knob too. */
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
       private:
         Size size;
@@ -59,14 +63,45 @@ namespace ui
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Knob)
     };
 
-    /** A choice parameter as a drop-down, with its name above. */
+    /*  A drop-down that the mouse wheel moves by one item per notch: up is
+        the item above. It stops at the ends. JUCE's own wheel handling
+        needs several notches per item on some systems.
+    */
+    class WheelBox : public juce::ComboBox
+    {
+      public:
+        WheelBox();
+
+        /** Off: the wheel passes on to the parent. */
+        void setWheelEnabled (bool enabled) noexcept { wheelEnabled = enabled; }
+
+        /** Selects an item for the wheel. Unset: selects it with a change
+            notification. */
+        std::function<void (int itemIndex)> onWheelSelect;
+
+        wheel::WheelRun& getWheelRun() noexcept { return wheelRun; }
+
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+      private:
+        bool wheelEnabled = true;
+        wheel::WheelRun wheelRun;
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WheelBox)
+    };
+
+    /** A choice parameter as a drop-down, with its name above. A scroll over
+        it is one gesture; Lookback ignores the wheel. */
     class Choice : public juce::Component
     {
       public:
         Choice (Apvts& apvts, const juce::String& paramId, const juce::String& name);
 
-        juce::ComboBox& getBox() noexcept { return box; }
+        WheelBox& getBox() noexcept { return box; }
         void resized() override;
+
+        /** The wheel over the name moves the box too. */
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
         /** Height of the name above the box; 0 hides it. */
         void setLabelHeight (int height);
@@ -76,7 +111,7 @@ namespace ui
 
       private:
         juce::Label label;
-        juce::ComboBox box;
+        WheelBox box;
         int labelHeight = 14;
         int labelLeftWidth = 0;
         Apvts::ComboBoxAttachment attachment;
