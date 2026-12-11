@@ -6,6 +6,7 @@
 #include "WheelSteps.h"
 
 #include "../Parameters.h"
+#include "RoutingHint.h"
 
 namespace ui::wheel
 {
@@ -89,17 +90,6 @@ namespace ui::wheel
             return value;
         }
 
-        // Shared with the routing hint's settings file.
-        juce::File stepsFile()
-        {
-            juce::PropertiesFile::Options options;
-            options.applicationName = "Wave Rider";
-            options.filenameSuffix = "settings";
-            options.folderName = "Wave Rider";
-            options.osxLibrarySubFolder = "Application Support";
-            return options.getDefaultFile().getSiblingFile ("wheel-steps.txt");
-        }
-
         Steps& mutableCurrent()
         {
             static Steps steps;
@@ -172,6 +162,11 @@ namespace ui::wheel
         return value;
     }
 
+    juce::File getStepsFile()
+    {
+        return routingHint::getSettingsFolder().getChildFile ("wheel-steps.txt");
+    }
+
     const Steps& current()
     {
         return mutableCurrent();
@@ -222,7 +217,7 @@ namespace ui::wheel
         if (!stepsFileEnabled)
             return;
 
-        const auto file = stepsFile();
+        const auto file = getStepsFile();
         mutableCurrent() = file.existsAsFile() ? parseSteps (file.loadFileAsString()) : Steps {};
     }
 

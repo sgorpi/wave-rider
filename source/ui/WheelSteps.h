@@ -78,6 +78,7 @@ namespace ui::wheel
         "dB 0.5"; the keys are the names of the Steps members, with "dB" for
         decibel. A missing file or line keeps the default. */
     void loadStepsFile();
+    juce::File getStepsFile();
     inline bool stepsFileEnabled = true; // the tests switch it off
 
     /** Parses the steps file's text over the defaults. */
