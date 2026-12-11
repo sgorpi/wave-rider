@@ -581,6 +581,102 @@ TEST_CASE ("The scope mode follows a state load while the editor is open", "[edi
     CHECK (strip.getScopeView().getFeed().getMode() == ui::ScopeMode::step);
 }
 
+TEST_CASE ("Scope Off closes the large view, stops the capture and is saved", "[editor][scope]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48000.0, 512);
+    juce::AudioBuffer<float> buffer (2, 512);
+    juce::MidiBuffer midi;
+    juce::MemoryBlock data;
+
+    const auto captureActive = [&buffer, &midi] (PluginProcessor& p) {
+        buffer.clear();
+        p.processBlock (buffer, midi);
+        return p.getScope().isActive();
+    };
+
+    {
+        OpenEditor open (plugin);
+        auto& panel = open.editor->getPanel();
+        auto& strip = panel.getGlobalSection().getScopeStrip();
+
+        CHECK (captureActive (plugin));
+        strip.getExpandButton().triggerClick();
+        settle();
+        REQUIRE (panel.isLargeScopeOpen());
+
+        REQUIRE (strip.getModeBox().getItemText (2) == "Off");
+        strip.getModeBox().setSelectedItemIndex (2, juce::sendNotificationSync);
+        settle();
+
+        CHECK (strip.getScopeView().getFeed().getMode() == ui::ScopeMode::off);
+        CHECK (ui::editorState::get (plugin.apvts.state).getProperty (ui::editorState::scopeMode).toString() == "Off");
+        CHECK_FALSE (panel.isLargeScopeOpen());
+        CHECK_FALSE (strip.getExpandButton().getToggleState());
+        CHECK_FALSE (strip.getExpandButton().isEnabled());
+        CHECK (isShowing (*findById (*open.editor, "glideMs")));
+        CHECK_FALSE (captureActive (plugin));
+
+        strip.getExpandButton().triggerClick();
+        settle();
+        CHECK_FALSE (panel.isLargeScopeOpen());
+
+        data = stateOf (plugin);
+    }
+
+    PluginProcessor restored;
+    restored.prepareToPlay (48000.0, 512);
+    restored.setStateInformation (data.getData(), (int) data.getSize());
+
+    OpenEditor open (restored);
+    auto& strip = open.editor->getPanel().getGlobalSection().getScopeStrip();
+    CHECK (strip.getModeBox().getText() == "Off");
+    CHECK (strip.getScopeView().getFeed().getMode() == ui::ScopeMode::off);
+    CHECK_FALSE (strip.getExpandButton().isEnabled());
+    CHECK_FALSE (captureActive (restored));
+
+    strip.getModeBox().setSelectedItemIndex (0, juce::sendNotificationSync);
+    settle();
+    CHECK (strip.getExpandButton().isEnabled());
+    CHECK (captureActive (restored));
+}
+
+TEST_CASE ("A state load with scope Off closes an open large view", "[editor][scope]")
+{
+    PluginProcessor other;
+    ui::editorState::get (other.apvts.state).setProperty (ui::editorState::scopeMode, "Off", nullptr);
+    const auto data = stateOf (other);
+
+    PluginProcessor plugin;
+    OpenEditor open (plugin);
+    auto& panel = open.editor->getPanel();
+    auto& strip = panel.getGlobalSection().getScopeStrip();
+    strip.getExpandButton().triggerClick();
+    settle();
+    REQUIRE (panel.isLargeScopeOpen());
+
+    plugin.setStateInformation (data.getData(), (int) data.getSize());
+    settle();
+
+    CHECK (strip.getModeBox().getText() == "Off");
+    CHECK_FALSE (panel.isLargeScopeOpen());
+    CHECK_FALSE (strip.getExpandButton().isEnabled());
+}
+
+TEST_CASE ("Saved scope modes load by name; an unknown one gives Live", "[editor][scope]")
+{
+    for (const auto& [name, index] : { std::pair { "Live", 0 }, std::pair { "Step", 1 }, std::pair { "Off", 2 }, std::pair { "Response", 0 }, std::pair { "", 0 } })
+    {
+        INFO (name);
+        juce::ValueTree state ("Parameters");
+        ui::editorState::get (state).setProperty (ui::editorState::scopeMode, name, nullptr);
+        CHECK (ui::editorState::getScopeModeIndex (state) == index);
+    }
+
+    juce::ValueTree none ("Parameters");
+    CHECK (ui::editorState::getScopeModeIndex (none) == 0);
+}
+
 TEST_CASE ("A size saved with another aspect ratio keeps its width", "[editor]")
 {
     PluginProcessor plugin;
@@ -793,7 +889,7 @@ TEST_CASE ("The scope draws what the processor publishes", "[editor][scope]")
 //   WAVE_RIDER_SCREENSHOT=/path/to/file.png ./build/Tests "[.layoutshot]"
 // WAVE_RIDER_SCREENSHOT_OVERLAY=saveas, rename or replace opens that preset overlay;
 // scope opens the large scope, random the randomiser options.
-// WAVE_RIDER_SCREENSHOT_SCOPE_MODE=Live, Response or Step picks the scope's mode.
+// WAVE_RIDER_SCREENSHOT_SCOPE_MODE=Live, Step or Off picks the scope's mode.
 TEST_CASE ("Editor layout screenshot", "[.layoutshot]")
 {
     const auto path = juce::SystemStats::getEnvironmentVariable ("WAVE_RIDER_SCREENSHOT", {});

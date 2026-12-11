@@ -28,7 +28,7 @@ namespace ui::editorState
     inline constexpr double defaultScopeRateHz = 1.0;
 
     // In the order of ui::ScopeMode; the names are what is saved.
-    inline const juce::StringArray scopeModeNames { "Live", "Step" };
+    inline const juce::StringArray scopeModeNames { "Live", "Step", "Off" };
 
     /** The `Editor` child of the plugin state, created if missing. */
     inline juce::ValueTree get (juce::ValueTree& pluginState)

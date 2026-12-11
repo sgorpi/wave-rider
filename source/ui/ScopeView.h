@@ -17,7 +17,8 @@ namespace ui
     /** What the scope shows. The names are saved in the `Editor` child. */
     enum class ScopeMode {
         live, // the input around the fit, the fit, the slots
-        step // the fit of a still unit step
+        step, // the fit of a still unit step
+        off // nothing: no captures, no redraws
     };
 
     /*  A scale that grows at once and shrinks only after it could have
@@ -54,7 +55,12 @@ namespace ui
         The feed fetches markerRateHz times per second, so the slot markers
         move smoothly in every mode. In Live it copies the input and the fit
         only at the chosen rate, which keeps the wave readable. The feed also
-        keeps the time axis and the Step fit, so both views agree. Frozen, it fetches nothing and everything stands still.
+        keeps the time axis and the Step fit, so both views agree. Frozen, it
+        fetches nothing and everything stands still.
+
+        Off, it is no viewer of the capture, so the audio thread takes no
+        moments, and its timer stops. The last picture is kept for when the
+        scope comes back.
     */
     class ScopeFeed : private juce::Timer
     {
@@ -78,7 +84,7 @@ namespace ui
         void setMode (ScopeMode newMode);
         ScopeMode getMode() const noexcept { return mode; }
 
-        /** Fetches a new snapshot if there is one and not frozen, and updates
+        /** Fetches a new snapshot if there is one, not frozen and not Off, and updates
             what the views draw. `elapsedSeconds` is the time since the last
             call. Returns true if one was fetched. Called by the timer;
             public for the tests. */
@@ -184,8 +190,13 @@ namespace ui
         bool update() { return feed.update(); }
         const ScopeSnapshot* getSnapshot() const noexcept { return feed.getSnapshot(); }
 
-        /** Keeps the top right corner free of labels, for controls laid over it. */
+        /** How far down controls laid over the top corners reach. */
+        static constexpr int cornerHeight = 24;
+
+        /** Keeps this much of the top right and top left corners free of
+            labels, for controls laid over them. */
         void setTopRightInset (int width) { topRightInset = width; }
+        void setTopLeftInset (int width) { topLeftInset = width; }
 
         /** Leaves out the names of the regions (window, after the fit,
             lookback), for a view too small to hold them. */
@@ -207,11 +218,15 @@ namespace ui
             const std::function<float (double)>& yOf,
             const std::function<double (double)>& valueAt);
 
+        /** The leftmost x for a label whose top is at y. */
+        float leftOfLabels (float y) const noexcept { return y < (float) cornerHeight ? (float) topLeftInset : 0.0f; }
+
         float xOfTime (juce::Rectangle<float> plot, double samples) const;
         double timeOfX (juce::Rectangle<float> plot, float x) const;
 
         ScopeFeed& feed;
         int topRightInset = 0;
+        int topLeftInset = 0;
         bool regionNamesShown = true;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScopeView)

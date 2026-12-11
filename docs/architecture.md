@@ -323,7 +323,7 @@ The editor is native JUCE (`source/ui/`). `MainPanel` lays everything out once a
 
 - **Two knob sizes** (`ui::knobSize`). Main knobs (cell 64 × 70, dial 42) everywhere, except the modulation depths, which are smaller (cell 50 × 70, dial 34). A depth knob keeps its name and value on the same lines as a main knob, so a row of mixed knobs reads straight across.
 - **Slot matrix** (`SlotRow`, `SlotMatrix`): one row per slot, with the columns in `SlotRow::Columns`, so the same control sits at the same x in every slot. The chain between READ and INJECT is the slot's Link; while it is lit, Inject is disabled.
-- **Scope**: one `ScopeFeed` fetches the snapshots (see "Scope data") and keeps what the views draw: the held wave, the time axis and the Step fit. The strip under the global knobs and the large view both draw from it: the exchange has a single reader, and both views always agree. The mode menu (Live, Step) sits on the strip and sets the mode of both; it is saved in the `Editor` child as `scopeMode`. The large view opens over the Modulation section, which hides while it is open; Global and the slots stay usable. Rate and Freeze are in the large view and act on the feed, so on the strip as well. Whether the large view is open is not saved. See "Scope views".
+- **Scope**: one `ScopeFeed` fetches the snapshots (see "Scope data") and keeps what the views draw: the held wave, the time axis and the Step fit. The strip under the global knobs and the large view both draw from it: the exchange has a single reader, and both views always agree. The mode menu (Live, Step, Off) sits at the strip's top left and sets the mode of both; it is saved in the `Editor` child as `scopeMode`. The expand button sits at the top right. The large view opens over the Modulation section, which hides while it is open; Global and the slots stay usable. Off disables the expand button and closes the large view. Rate and Freeze are in the large view and act on the feed, so on the strip as well. Whether the large view is open is not saved. See "Scope views".
 - **Randomiser options**: Randomise, ▾ and Undo sit in Global. ▾, or a right click on Randomise, opens the amount and the tick boxes in a `juce::CallOutBox` that is a child of the panel, not a native window, so it scales with the editor. It stays open while boxes are ticked; a click outside closes it. The options component lives as long as the editor, so its settings are always in view of the tests.
 - **Overlays** (preset dialogs, the MIDI routing hint) cover the whole panel and scale with it, so a card that fits at 100 % fits at every size.
 
@@ -342,7 +342,9 @@ A slot's **reach** (`EvalSlot::getReach`) is how far its modulation can move its
 
 ## Scope views
 
-`ScopeFeed` fetches 30 times per second, in every mode, so the slot markers (a dot where a slot reads, a diamond where its value lands) move smoothly. Freeze stops fetching; everything stands still.
+`ScopeFeed` fetches 30 times per second, in Live and Step, so the slot markers (a dot where a slot reads, a diamond where its value lands) move smoothly. Freeze stops fetching; everything stands still.
+
+**Off.** The feed removes its viewer from `ScopeCapture` and stops its timer, so the audio thread takes and copies no moments, the editor redraws nothing and the Step fit is not computed. The views draw their background and a dim "Scope off". Back in Live or Step, the feed adds its viewer again and the capture starts afresh, as when a scope opens. The last picture stays until the first new snapshot.
 
 **Time axis** (Live and Step). The view runs the same time either side of the fit's newest sample. It covers the window, the Lookback, and every active slot's reach and current positions (plus 5 %, so a marker at the end of its reach is not cut in half), up to the 50 ms of input the snapshot holds. The half-span is rounded up to a 1-2-5 step in ms. It grows at once, and shrinks only after the needed span has stayed below half of it for 2 s without a break (`HeldScale`). Because it follows the reach, an LFO or envelope does not move it; a new note or a small knob turn rarely does.
 
@@ -362,7 +364,7 @@ The host and the flags are behind `routingHint::Services`; the tests fake both.
 
 ## Plugin state
 
-`getStateInformation` writes the APVTS tree as XML with a `stateVersion` attribute (see "State versions" below). Editor-only properties and the `Randomiser` settings are children of the same tree. The `Editor` child holds `width`, `height`, `scopeFreeze`, `scopeRateHz` (0.5, 1, 5 or 30; stored in Hz rather than as an index, so adding a rate does not shift saved settings; an unknown value gives the default) and `scopeMode` (`Live` or `Step`, by name; an unknown name gives Live); `source/ui/EditorState.h` has the keys. These keys are saved in sessions, so treat them like parameter IDs.
+`getStateInformation` writes the APVTS tree as XML with a `stateVersion` attribute (see "State versions" below). Editor-only properties and the `Randomiser` settings are children of the same tree. The `Editor` child holds `width`, `height`, `scopeFreeze`, `scopeRateHz` (0.5, 1, 5 or 30; stored in Hz rather than as an index, so adding a rate does not shift saved settings; an unknown value gives the default) and `scopeMode` (`Live`, `Step` or `Off`, by name; an unknown name gives Live); `source/ui/EditorState.h` has the keys. These keys are saved in sessions, so treat them like parameter IDs.
 
 The tree also has a `Preset` child (`name`, `source`, `path`, `modified`), with its keys in `source/presets/PresetState.h`. presets.md, "What the session remembers", says what each key means.
 
@@ -544,7 +546,7 @@ source/
   dsp/ScopeCapture.{h,cpp}    the scope's input ring, capture timing, viewer count and exchange
   ui/OceanLookAndFeel.{h,cpp} colours and drawing of knobs, buttons, boxes
   ui/Controls.{h,cpp}         Knob, Choice, Toggle (each owns its attachment), Section, icons
-  ui/ScopeView.{h,cpp}        the scope feed, its axes, and the Live and Step views
+  ui/ScopeView.{h,cpp}        the scope feed, its axes, and the Live, Step and Off views
   ui/SlotRow.{h,cpp}          the slot matrix: one row per slot
   ui/Sections.{h,cpp}         header, global, scope, tone and modulation sections
   ui/RandomControls.{h,cpp}   Randomise, Undo and the options call-out

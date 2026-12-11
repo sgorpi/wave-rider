@@ -85,14 +85,14 @@ namespace ui
     {
         modeBox.addItemList (editorState::scopeModeNames, 1);
         modeBox.setTooltip ("What the scope shows. Live: the input around the fit, and where each slot reads and lands. "
-                            "Step: how the fit follows a still step.");
+                            "Step: how the fit follows a still step. Off: no scope; saves CPU.");
         modeBox.onChange = [this] {
             const auto index = modeBox.getSelectedItemIndex();
 
             if (index < 0)
                 return;
 
-            view.getFeed().setMode ((ScopeMode) index);
+            setMode ((ScopeMode) index);
             editorState::get (pluginState).setProperty (editorState::scopeMode, editorState::scopeModeNames[index], nullptr);
         };
 
@@ -116,19 +116,31 @@ namespace ui
     {
         const auto index = editorState::getScopeModeIndex (pluginState);
         modeBox.setSelectedItemIndex (index, juce::dontSendNotification);
-        view.getFeed().setMode ((ScopeMode) index);
+        setMode ((ScopeMode) index);
+    }
+
+    void ScopeStrip::setMode (ScopeMode mode)
+    {
+        view.getFeed().setMode (mode);
+
+        // Off: there is nothing to show large either.
+        const auto off = mode == ScopeMode::off;
+        expandButton.setEnabled (!off);
+
+        if (off && expandButton.getToggleState() && onExpand != nullptr)
+            onExpand (false);
     }
 
     void ScopeStrip::resized()
     {
         view.setBounds (getLocalBounds());
 
-        // Over the scope's top right corner, which it keeps free of labels.
-        auto bar = getLocalBounds().reduced (4).removeFromTop (20);
+        // Over the scope's top corners, which it keeps free of labels.
+        auto bar = getLocalBounds().reduced (4).removeFromTop (ScopeView::cornerHeight - 4);
+        modeBox.setBounds (bar.removeFromLeft (84));
         expandButton.setBounds (bar.removeFromRight (22));
-        bar.removeFromRight (4);
-        modeBox.setBounds (bar.removeFromRight (84));
-        view.setTopRightInset (getWidth() - modeBox.getX() + 2);
+        view.setTopLeftInset (modeBox.getRight() + 2);
+        view.setTopRightInset (getWidth() - expandButton.getX() + 2);
     }
 
     //==============================================================================

@@ -144,7 +144,9 @@ namespace ui
     {
         jassert (views.empty()); // the views go first
         stopTimer();
-        scope.removeViewer();
+
+        if (mode != ScopeMode::off)
+            scope.removeViewer();
     }
 
     void ScopeFeed::setFrozen (bool shouldFreeze)
@@ -165,7 +167,22 @@ namespace ui
         if (newMode == mode)
             return;
 
-        mode = newMode;
+        const auto wasOff = std::exchange (mode, newMode) == ScopeMode::off;
+
+        if (mode == ScopeMode::off)
+        {
+            stopTimer();
+            scope.removeViewer();
+        }
+        else if (wasOff)
+        {
+            // The capture starts afresh at its next block; the time spent
+            // Off does not count as time on the scales.
+            scope.addViewer();
+            lastTickMs = 0.0;
+            pendingSeconds = 0.0;
+            startTimerHz (markerRateHz);
+        }
 
         // Fill in the new mode at once, also while frozen.
         if (latest != nullptr && mode == ScopeMode::step)
@@ -191,7 +208,7 @@ namespace ui
 
     bool ScopeFeed::update (double elapsedSeconds)
     {
-        if (frozen)
+        if (frozen || mode == ScopeMode::off)
             return false;
 
         pendingSeconds += elapsedSeconds;
@@ -366,6 +383,14 @@ namespace ui
 
         const auto plot = getLocalBounds().toFloat().reduced (6.0f, 4.0f).withTrimmedBottom (14.0f);
 
+        if (feed.getMode() == ScopeMode::off)
+        {
+            g.setColour (colours::dimText.withAlpha (0.6f));
+            g.setFont (juce::FontOptions (13.0f));
+            g.drawText ("Scope off", plot, juce::Justification::centred);
+            return;
+        }
+
         if (feed.getSnapshot() == nullptr || feed.getHalfSpanSamples() <= 0.0)
         {
             g.setColour (colours::dimText);
@@ -381,6 +406,8 @@ namespace ui
                 break;
             case ScopeMode::step:
                 paintStep (g, plot);
+                break;
+            case ScopeMode::off:
                 break;
         }
 
@@ -413,7 +440,10 @@ namespace ui
         g.setColour (colours::dimText.withAlpha (0.8f));
 
         if (regionNamesShown)
-            g.drawText ("window", windowArea.withHeight (14.0f).reduced (4.0f, 0.0f), juce::Justification::centredLeft, false);
+        {
+            const auto label = windowArea.withHeight (14.0f).reduced (4.0f, 0.0f);
+            g.drawText ("window", label.withLeft (juce::jmax (label.getX(), leftOfLabels (label.getY()) + 4.0f)), juce::Justification::centredLeft, false);
+        }
 
         if (lookbackSamples > 0)
         {
@@ -628,7 +658,8 @@ namespace ui
             g.setColour (colours::scopeGrid);
             g.drawHorizontalLine (juce::roundToInt (y), plot.getX(), plot.getRight());
             g.setColour (colours::dimText);
-            g.drawText (juce::String ((int) level), juce::Rectangle<float> (plot.getX() + 3.0f, y - 13.0f, 20.0f, 12.0f), juce::Justification::centredLeft, false);
+            const auto top = y - 13.0f;
+            g.drawText (juce::String ((int) level), juce::Rectangle<float> (juce::jmax (plot.getX(), leftOfLabels (top)) + 3.0f, top, 20.0f, 12.0f), juce::Justification::centredLeft, false);
         }
 
         g.saveState();

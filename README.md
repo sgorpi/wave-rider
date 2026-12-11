@@ -62,10 +62,11 @@ The signature must be "Good" and come from this key: `5A94 9FF0 2445 37DF 6A33  
 
 ## Scope
 
-The scope sits under the global knobs. The menu on it picks what it shows; the button next to it opens a large view over the modulation section.
+The scope sits under the global knobs. The menu at its top left picks what it shows; the button at its top right opens a large view over the modulation section.
 
 - **Live**: the input around the fitted curve. The thick line is the fit over its window; the thin line is where it extrapolates. A dot marks where each slot reads, a diamond where its value lands in the output. Right of the centre, in a lighter tint, is the input that came after the fit, so you can see how well a slot reading the future predicts it. Rate (in the large view) sets how often the wave redraws, from every 2 seconds to 30 times a second; the markers always move smoothly.
 - **Step**: the fit of a still step, two thirds into the window. It shows how much the fit smooths and overshoots at each degree, and where each slot reads on it.
+- **Off**: no scope. The plugin takes no scope data and the editor draws nothing, which saves CPU.
 
 The time axis follows how far the slots' modulation can reach, not where they are now, so it stays still while an LFO sweeps.
 
