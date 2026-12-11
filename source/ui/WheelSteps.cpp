@@ -80,7 +80,7 @@ namespace ui::wheel
                 case Kind::glide:
                     return glideStep (value, dir, fine, steps);
                 case Kind::phase:
-                    return wrap (snapStep (value, steps.phase, dir), range);
+                    return wrap (snapStep (value, steps.phase / divisor, dir), range);
                 case Kind::integer:
                 case Kind::choice:
                     return std::round (value) + dir;
