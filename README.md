@@ -60,6 +60,17 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 
 The signature must be "Good" and come from this key: `5A94 9FF0 2445 37DF 6A33  B48F CC24 DB34 A8EC 6033` (Wave Rider release signing). On macOS, use `shasum -a 256 -c` in place of `sha256sum -c`.
 
+## Mouse and keys
+
+"Cmd/Ctrl" is Cmd on macOS and Ctrl on Windows and Linux. Shift does the same.
+
+- **Drag** a knob up or right to raise it. 250 pixels cover the whole range.
+- **Fine drag**: hold Cmd/Ctrl or Shift while you drag. The knob moves ten times slower. You can press or release the key mid-drag.
+- **Mouse wheel**: one notch is one clean step in the knob's unit: 0.5 dB, 0.5 %, 0.05 ms on Position, 0.1 ms on Inject, 0.01 cycles, a semitone on Hz and time knobs, 22.5° on Phase. Hold Cmd/Ctrl or Shift for a tenth of the step. Phase wraps round; the other knobs stop at their ends. A scroll is one undo step in the host.
+- **Mouse wheel on a drop-down**: one item per notch. Lookback ignores the wheel, because it changes the latency.
+- **Type a value**: click the value under a knob, or Cmd/Ctrl or Shift + click the knob. Return or a click outside sets it; Escape cancels. Hz knobs take `k` (`1.5k`).
+- **Double-click** a knob to return it to its default.
+
 ## Scope
 
 The scope sits under the global knobs. The menu at its top left picks what it shows; the button at its top right opens a large view over the modulation section.

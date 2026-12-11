@@ -6,7 +6,7 @@ Added:
 - Scope view **Off**: no scope data is taken and nothing is redrawn, which saves CPU. The large scope closes and cannot open while the scope is off.
 - **Fine drag**: hold Cmd (macOS) or Ctrl (Windows, Linux), or Shift, while dragging a knob: it moves ten times slower. Pressing or releasing the key mid-drag does not make the knob jump.
 - **Type a value**: click a knob's value, or Cmd/Ctrl or Shift + click the knob. Return or a click outside sets it, Escape cancels. A value out of range is clamped. Hz knobs read `k` (`1.5k` is 1500 Hz), here and in the host's own text entry.
-- **Mouse wheel** on knobs and drop-downs: one clean step per notch in the knob's unit (for example 0.5 dB, or a semitone on Hz and time knobs), a tenth of it with Cmd/Ctrl or Shift. Phase wraps round. A drop-down moves one item per notch; Lookback ignores the wheel. A scroll is one undo step in the host.
+- **Mouse wheel** on knobs and drop-downs: one clean step per notch in the knob's unit (for example 0.5 dB, 0.05 ms on Position, or a semitone on Hz and time knobs), a tenth of it with Cmd/Ctrl or Shift. See "Mouse and keys" in the README. Phase wraps round. A drop-down moves one item per notch; Lookback ignores the wheel. A scroll is one undo step in the host.
 
 Changed:
 - The scope's view menu sits at the strip's top left.

@@ -45,12 +45,12 @@ namespace ui::wheel
     inline constexpr double platformNotchDelta = 50.0 / 256.0;
 #endif
 
-    /** The step of each kind per notch. The defaults are the table in
-        docs/architecture.md. */
+    /** The step of each kind per notch: the table in docs/architecture.md.
+        The tests may pass other steps. */
     struct Steps
     {
         double decibel = 0.5;
-        double position = 0.01;
+        double position = 0.05;
         double inject = 0.1;
         double cycles = 0.01;
         double percent = 0.5;
@@ -70,24 +70,10 @@ namespace ui::wheel
         `range`. */
     double step (Kind kind, double value, int notches, bool fine, juce::Range<double> range, const Steps& steps = {});
 
-    /** The steps in use: the defaults, or what the steps file sets. */
-    const Steps& current();
-
-    /*  Temporary, to tune the steps in a host: reads `wheel-steps.txt` from
-        the folder of the plugin's settings file. One line per value, e.g.
-        "dB 0.5"; the keys are the names of the Steps members, with "dB" for
-        decibel. A missing file or line keeps the default. */
-    void loadStepsFile();
-    juce::File getStepsFile();
-    inline bool stepsFileEnabled = true; // the tests switch it off
-
-    /** Parses the steps file's text over the defaults. */
-    Steps parseSteps (const juce::String& text);
-
     /** The wheel movement in notches: deltaY, or deltaX when it is larger
         (macOS turns Shift+wheel into a sideways scroll). Up and right are
         positive. Inertial (momentum) events give nothing. */
-    double notchesOf (const juce::MouseWheelDetails& wheel, const juce::ModifierKeys& mods, const Steps& steps = current());
+    double notchesOf (const juce::MouseWheelDetails& wheel, const juce::ModifierKeys& mods, const Steps& steps = {});
 
     /*  Adds up wheel events into whole notches, and keeps one change gesture
         open while they come: a scroll is one undo step in the host. The run

@@ -6,7 +6,6 @@
 #include "WheelSteps.h"
 
 #include "../Parameters.h"
-#include "RoutingHint.h"
 
 namespace ui::wheel
 {
@@ -90,11 +89,6 @@ namespace ui::wheel
             return value;
         }
 
-        Steps& mutableCurrent()
-        {
-            static Steps steps;
-            return steps;
-        }
     }
 
     std::optional<Kind> kindOf (const juce::RangedAudioParameter& parameter)
@@ -160,65 +154,6 @@ namespace ui::wheel
         }
 
         return value;
-    }
-
-    juce::File getStepsFile()
-    {
-        return routingHint::getSettingsFolder().getChildFile ("wheel-steps.txt");
-    }
-
-    const Steps& current()
-    {
-        return mutableCurrent();
-    }
-
-    Steps parseSteps (const juce::String& text)
-    {
-        Steps steps;
-        const std::pair<const char*, double Steps::*> keys[] = {
-            { "dB", &Steps::decibel },
-            { "position", &Steps::position },
-            { "inject", &Steps::inject },
-            { "cycles", &Steps::cycles },
-            { "percent", &Steps::percent },
-            { "semitones", &Steps::semitones },
-            { "ratio", &Steps::semitones },
-            { "glide", &Steps::glide },
-            { "phase", &Steps::phase },
-            { "fine", &Steps::fine },
-            { "notchDelta", &Steps::notchDelta },
-            { "trackpadDelta", &Steps::trackpadDelta },
-        };
-
-        for (const auto& line : juce::StringArray::fromLines (text))
-        {
-            juce::StringArray words;
-            words.addTokens (line.upToFirstOccurrenceOf ("#", false, false), " \t", "");
-            words.removeEmptyStrings();
-
-            if (words.size() < 2)
-                continue;
-
-            const auto value = words[1].getDoubleValue();
-
-            if (!(value > 0.0) || !std::isfinite (value))
-                continue;
-
-            for (const auto& [key, member] : keys)
-                if (words[0].equalsIgnoreCase (key))
-                    steps.*member = value;
-        }
-
-        return steps;
-    }
-
-    void loadStepsFile()
-    {
-        if (!stepsFileEnabled)
-            return;
-
-        const auto file = getStepsFile();
-        mutableCurrent() = file.existsAsFile() ? parseSteps (file.loadFileAsString()) : Steps {};
     }
 
     double notchesOf (const juce::MouseWheelDetails& wheel, const juce::ModifierKeys& mods, const Steps& steps)
