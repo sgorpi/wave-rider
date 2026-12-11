@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Added:
+- Scope view **Off**: no scope data is taken and nothing is redrawn, which saves CPU. The large scope closes and cannot open while the scope is off.
+
+Changed:
+- The scope's view menu sits at the strip's top left.
+
 ## 0.2.0
 
 Sessions and presets from 0.1.0 load in 0.2.0. Values whose meaning changed are converted (state version 2). Host automation is not converted: see the notes in bold.

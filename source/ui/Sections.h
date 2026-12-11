@@ -18,13 +18,13 @@ namespace ui
     /** The logo and name, then Lookback, Wet mode and Bypass on the right. */
     class HeaderBar : public juce::Component
     {
-    public:
+      public:
         explicit HeaderBar (Apvts& apvts);
 
         void paint (juce::Graphics&) override;
         void resized() override;
 
-    private:
+      private:
         std::unique_ptr<juce::Drawable> logo;
         Choice lookback, wetMode;
         Toggle bypass;
@@ -37,7 +37,7 @@ namespace ui
         view and saved in the plugin state. */
     class ScopeStrip : public juce::Component
     {
-    public:
+      public:
         ScopeStrip (ScopeFeed& feed, juce::ValueTree& pluginState);
 
         /** Reads the mode from the state again, e.g. after a state load. */
@@ -52,7 +52,11 @@ namespace ui
         /** Called with the expand button's new state. */
         std::function<void (bool)> onExpand;
 
-    private:
+      private:
+        /** Sets the feed's mode. Off disables the expand button and closes
+            the large view. */
+        void setMode (ScopeMode mode);
+
         juce::ValueTree& pluginState;
         ScopeView view;
         juce::ComboBox modeBox;
@@ -66,7 +70,7 @@ namespace ui
         parameters; they act on the feed, so on the strip as well. */
     class ScopeSection : public Section
     {
-    public:
+      public:
         ScopeSection (ScopeFeed& feed, juce::ValueTree& pluginState);
 
         /** Reads freeze and rate from the state again, e.g. after a state load. */
@@ -81,7 +85,7 @@ namespace ui
 
         std::function<void()> onClose;
 
-    private:
+      private:
         juce::ValueTree& pluginState;
         ScopeView scope;
         juce::TextButton freezeButton { "Freeze" };
@@ -95,7 +99,7 @@ namespace ui
         mix and output in signal order, then the scope strip. */
     class GlobalSection : public Section
     {
-    public:
+      public:
         GlobalSection (PluginProcessor& processor, OverlayHost& overlayHost, ScopeFeed& feed, juce::Component& popupParent);
         void resized() override;
 
@@ -103,7 +107,7 @@ namespace ui
         RandomControls& getRandomControls() noexcept { return random; }
         ScopeStrip& getScopeStrip() noexcept { return strip; }
 
-    private:
+      private:
         PresetBar presetBar;
         RandomControls random;
         Knob input, preFilter, degree, window, peakCut, mix, output;
@@ -116,12 +120,12 @@ namespace ui
         slots, the total shaper after the mix, and the hard clip. */
     class ToneSection : public Section
     {
-    public:
+      public:
         explicit ToneSection (Apvts& apvts);
         void paint (juce::Graphics&) override;
         void resized() override;
 
-    private:
+      private:
         Knob evalDrive;
         Choice evalGritType;
         Knob evalGrit;
@@ -141,14 +145,14 @@ namespace ui
         its Division with Sync on, in the same place. */
     class ModulationSection : public Section
     {
-    public:
+      public:
         ModulationSection (Apvts& apvts, NoteLight::Counter noteOnCount);
         void paint (juce::Graphics&) override;
         void resized() override;
 
         NoteLight& getNoteLight() noexcept { return noteLight; }
 
-    private:
+      private:
         struct LfoControls
         {
             LfoControls (Apvts& apvts, int lfo);

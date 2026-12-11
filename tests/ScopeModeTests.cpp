@@ -265,3 +265,43 @@ TEST_CASE ("Every degree changes the Step view's curve", "[scope]")
         CHECK (largest > 0.5);
     }
 }
+
+TEST_CASE ("Off takes the feed off the capture, and back on", "[scope]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (sampleRate, blockSize);
+    juce::Random random (41);
+
+    {
+        ui::ScopeFeed feed (plugin.getScope());
+        processNoise (plugin, 1, random);
+        CHECK (plugin.getScope().isActive());
+        REQUIRE (step (plugin, feed, random));
+
+        for (const auto back : { ui::ScopeMode::live, ui::ScopeMode::step, ui::ScopeMode::live })
+        {
+            feed.setMode (ui::ScopeMode::off);
+            feed.setMode (ui::ScopeMode::off); // twice: still one viewer less
+            processNoise (plugin, 1, random);
+            CHECK_FALSE (plugin.getScope().isActive());
+            CHECK_FALSE (step (plugin, feed, random));
+
+            // Back on: the capture starts afresh, and snapshots come again.
+            feed.setMode (back);
+            processNoise (plugin, 1, random);
+            CHECK (plugin.getScope().isActive());
+            CHECK (step (plugin, feed, random));
+        }
+
+        // Closed while Off.
+        feed.setMode (ui::ScopeMode::off);
+    }
+
+    processNoise (plugin, 1, random);
+    CHECK_FALSE (plugin.getScope().isActive());
+
+    // The viewer count is still right: a new feed opens the capture.
+    ui::ScopeFeed feed (plugin.getScope());
+    processNoise (plugin, 1, random);
+    CHECK (plugin.getScope().isActive());
+}
