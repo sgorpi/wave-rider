@@ -1,4 +1,4 @@
-/*  Wave Rider — the slider inside a knob: drag, fine drag, type a value
+/*  Wave Rider — the slider inside a knob: drag, fine drag, wheel, type a value
     Copyright (C) 2026 Hedde Bosman
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -14,6 +14,15 @@ namespace ui
         // swap on Ctrl, Alt or Cmd off in any case.
         setVelocityModeParameters (1.0, 1, 0.0, false);
         setTextBoxIsEditable (false);
+
+        wheelRun.onBegin = [this] { wheelGesture = std::make_unique<ScopedDragNotification> (*this); };
+        wheelRun.onEnd = [this] { wheelGesture.reset(); };
+    }
+
+    void KnobSlider::endGestures()
+    {
+        wheelRun.end();
+        gesture.reset();
     }
 
     bool KnobSlider::isFine (const juce::ModifierKeys& mods) noexcept
@@ -23,7 +32,7 @@ namespace ui
 
     double KnobSlider::pixelsForFullDrag (const juce::ModifierKeys& mods) noexcept
     {
-        return isFine (mods) ? pixelsForFullRange * fineFactor : pixelsForFullRange;
+        return isFine (mods) ? pixelsForFullRange * wheel::current().fine : pixelsForFullRange;
     }
 
     juce::Label* KnobSlider::getValueBox() const
@@ -57,6 +66,9 @@ namespace ui
 
         if (!pressed)
             return;
+
+        // A drag is a gesture of its own.
+        wheelRun.end();
 
         const auto position = e.getEventRelativeTo (this).position;
         const auto* box = getValueBox();
@@ -102,5 +114,32 @@ namespace ui
             gesture.reset();
         else if (clickOpensEntry)
             openValueEntry();
+    }
+
+    void KnobSlider::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& details)
+    {
+        if (!isEnabled() || !wheelKind.has_value())
+        {
+            juce::Component::mouseWheelMove (e, details); // to the parent
+            return;
+        }
+
+        // Not while a button is down or a value is being typed.
+        if (pressed || e.mods.isAnyMouseButtonDown() || valueEntry.isOpen())
+            return;
+
+        const auto notches = wheelRun.add (e, details);
+
+        if (notches == 0)
+            return;
+
+        const auto value = getValue();
+        auto next = wheel::step (*wheelKind, value, notches, isFine (e.mods), getRange());
+
+        // A stepped range (a whole-number knob) moves at least one interval.
+        if (const auto interval = getInterval(); interval > 0.0)
+            next = juce::jlimit (getMinimum(), getMaximum(), value + juce::jmax (interval, std::abs (next - value)) * (notches > 0 ? 1.0 : -1.0));
+
+        setValue (next, juce::sendNotificationSync);
     }
 }

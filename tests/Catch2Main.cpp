@@ -8,6 +8,7 @@
 
 #include "juce_gui_basics/juce_gui_basics.h"
 #include <catch2/catch_session.hpp>
+#include <ui/WheelSteps.h>
 
 int main (int argc, char* argv[])
 {
@@ -16,6 +17,9 @@ int main (int argc, char* argv[])
     // You'll also need it for tests that rely on juce::Graphics, juce::Timer, etc.
     // It's nicer DX when placed here vs. manually in Catch2 SECTIONs
     juce::ScopedJuceInitialiser_GUI gui;
+
+    // The tests use the default wheel steps, whatever the user's steps file says.
+    ui::wheel::stepsFileEnabled = false;
 
     const int result = Catch::Session().run (argc, argv);
 

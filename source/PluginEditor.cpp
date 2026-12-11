@@ -6,12 +6,16 @@
 #include "PluginEditor.h"
 
 #include "ui/EditorState.h"
+#include "ui/WheelSteps.h"
 
 PluginEditor::PluginEditor (PluginProcessor& p)
     : AudioProcessorEditor (&p),
       processorRef (p),
       panel (p)
 {
+    // Temporary: the wheel steps are tuned in a host with a file.
+    ui::wheel::loadStepsFile();
+
     // After adding the panel: a child added later does not hear of the change,
     // and its sliders would keep text boxes made by the default look.
     addAndMakeVisible (panel);
@@ -20,8 +24,7 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     // Some hosts (Bitwig on Linux) do not pass a window-edge resize on to the
     // plugin; the corner handle lets the plugin ask for a new size instead.
     setResizable (true, true);
-    setResizeLimits (juce::roundToInt (ui::MainPanel::width * minScale), juce::roundToInt (ui::MainPanel::height * minScale),
-        juce::roundToInt (ui::MainPanel::width * maxScale), juce::roundToInt (ui::MainPanel::height * maxScale));
+    setResizeLimits (juce::roundToInt (ui::MainPanel::width * minScale), juce::roundToInt (ui::MainPanel::height * minScale), juce::roundToInt (ui::MainPanel::width * maxScale), juce::roundToInt (ui::MainPanel::height * maxScale));
     getConstrainer()->setFixedAspectRatio ((double) ui::MainPanel::width / (double) ui::MainPanel::height);
 
     // The height follows from the width, so a size saved with another
@@ -58,7 +61,7 @@ void PluginEditor::resized()
     panel.setTransform (juce::AffineTransform::scale (scale));
     panel.setTopLeftPosition (0, 0);
 
-    if (! restoringSize)
+    if (!restoringSize)
     {
         auto editorState = ui::editorState::get (processorRef.apvts.state);
         editorState.setProperty (ui::editorState::width, getWidth(), nullptr);
