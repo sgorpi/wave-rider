@@ -15,7 +15,7 @@
     -3.0 dB. Log knobs step by a ratio and do not snap. Glide steps in ms
     below the knee and by a ratio above it. Phase wraps; every other kind
     stops at its ends. Cmd/Ctrl or Shift gives a fine step, the step divided
-    by the fine factor; Phase, whole numbers and choices keep their step.
+    by the fine factor; whole numbers and choices keep their step.
 */
 namespace ui::wheel
 {

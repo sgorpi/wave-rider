@@ -193,8 +193,10 @@ TEST_CASE ("Phase steps by 22.5 degrees and wraps", "[wheel]")
     CHECK (step (Kind::phase, 0.0, -1, phaseRange) == Approx (337.5));
     CHECK (step (Kind::phase, 360.0, 1, phaseRange) == Approx (22.5));
 
-    // Fine keeps the step.
-    CHECK (step (Kind::phase, 0.0, 1, phaseRange, true) == Approx (22.5));
+    // Fine is a tenth: 2.25 degrees, on its own grid, and wraps too.
+    CHECK (step (Kind::phase, 0.0, 1, phaseRange, true) == Approx (2.25));
+    CHECK (step (Kind::phase, 100.0, 1, phaseRange, true) == Approx (101.25));
+    CHECK (step (Kind::phase, 0.0, -1, phaseRange, true) == Approx (357.75));
 }
 
 TEST_CASE ("A ratio step is a semitone and does not snap", "[wheel]")
@@ -406,6 +408,8 @@ TEST_CASE ("The wheel on a knob steps its parameter in one gesture", "[wheel][ed
     {
         scroll (knobOf (*open.editor, params::id::lfo1Phase), -1.0);
         CHECK (realValue (plugin, params::id::lfo1Phase) == Approx (337.5f));
+        scroll (knobOf (*open.editor, params::id::lfo1Phase), 1.0, Mods::shiftModifier);
+        CHECK (realValue (plugin, params::id::lfo1Phase) == Approx (339.75f));
 
         scroll (knobOf (*open.editor, params::id::preFilterHz), -12.0);
         CHECK (realValue (plugin, params::id::preFilterHz) == Approx (10000.0f).epsilon (1.0e-4));
