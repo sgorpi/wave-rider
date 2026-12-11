@@ -3,6 +3,7 @@
 ## Unreleased
 
 Added:
+- Ten factory presets: 303 chorus crackle, 909 tail static, Fart in a can, Kick crusher, Kick italo, Kick jumpy, Kick rider, Nervous Note, Note overtone and Plucker.
 - Scope view **Off**: no scope data is taken and nothing is redrawn, which saves CPU. The large scope closes and cannot open while the scope is off.
 - **Fine drag**: hold Cmd (macOS) or Ctrl (Windows, Linux), or Shift, while dragging a knob: it moves ten times slower. Pressing or releasing the key mid-drag does not make the knob jump.
 - **Type a value**: click a knob's value, or Cmd/Ctrl or Shift + click the knob. Return or a click outside sets it, Escape cancels. A value out of range is clamped. Hz knobs read `k` (`1.5k` is 1500 Hz), here and in the host's own text entry.
