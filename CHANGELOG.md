@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+Sessions and presets from 0.2.0 load unchanged and sound the same.
 
 Added:
 - Ten factory presets: 303 chorus crackle, 909 tail static, Fart in a can, Kick crusher, Kick italo, Kick jumpy, Kick rider, Nervous Note, Note overtone and Plucker.
@@ -12,6 +14,14 @@ Added:
 Changed:
 - The scope's view menu sits at the strip's top left.
 - Every knob shows one more decimal, in the editor and in the host (for example `-3.25 dB`, `0.125 ms`). Presets and sessions do not change.
+
+Fixed:
+- Linux: the setting that hides the MIDI routing steps is now stored in `~/.config/Wave Rider`, not in `~/Wave Rider`. The steps can show once more after the update.
+
+Known limits:
+- macOS builds are not yet tested on real hardware.
+- No AUv3 yet.
+- Installers are not code-signed.
 
 ## 0.2.0
 

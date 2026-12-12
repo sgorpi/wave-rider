@@ -197,6 +197,13 @@ Nobody has run Wave Rider on a Mac yet. Before macOS counts as supported, check 
 
 - The pkg installs; the AU passes `auval -v aumf Wvrd Sgor`; VST3, AU, CLAP and Standalone load in a host and make sound.
 - The preset menu shows user presets saved from another format, and Import, Export and Show preset folder work.
+- Knobs and drop-downs, in a host:
+  - Cmd and Shift both give a fine drag, and Cmd + click and Shift + click open the value box.
+  - The value box takes the keyboard: type a value, Return sets it, Escape cancels.
+  - One click of a mouse wheel is one step. Shift + wheel gives the fine step in the same direction.
+  - A trackpad scroll steps evenly and stops with the fingers. Natural scrolling goes the same way on knobs and drop-downs.
+
+On Windows, check the same knob and drop-down points with Ctrl in place of Cmd, also with a high-resolution wheel.
 
 For the AUv3 (when it returns, see [roadmap.md](roadmap.md)): build with `-G Xcode` (architecture.md, "macOS sandbox (AUv3)"), then:
 

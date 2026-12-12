@@ -26,19 +26,19 @@ Wave Rider follows your sound with a smooth curve: a polynomial fitted to the la
 
 ## Download and install
 
-**Status: 0.2.0, a pre-release.** It is developed and played on Linux. CI builds and tests it on Linux, macOS and Windows, but the macOS build is not yet tested on a real Mac. There is no AUv3 yet, and the installers are not code-signed.
+**Status: 0.3.0, a pre-release.** It is developed and played on Linux. CI builds and tests it on Linux, macOS and Windows, but the macOS build is not yet tested on a real Mac. There is no AUv3 yet, and the installers are not code-signed.
 
 Download from the [releases page](https://github.com/sgorpi/wave-rider/releases).
 
-**macOS** (`WaveRider-0.2.0-macOS.pkg`): the package is not signed, so macOS blocks it at first. Either run `xattr -d com.apple.quarantine WaveRider-0.2.0-macOS.pkg` before opening it, or open it once, then go to System Settings → Privacy & Security and click "Open Anyway". The installer puts the plugins in `/Library/Audio/Plug-Ins/` and the app in `/Applications`.
+**macOS** (`WaveRider-0.3.0-macOS.pkg`): the package is not signed, so macOS blocks it at first. Either run `xattr -d com.apple.quarantine WaveRider-0.3.0-macOS.pkg` before opening it, or open it once, then go to System Settings → Privacy & Security and click "Open Anyway". The installer puts the plugins in `/Library/Audio/Plug-Ins/` and the app in `/Applications`.
 
-**Windows** (`WaveRider-0.2.0-Windows.exe`): SmartScreen warns about an unknown publisher. Click "More info", then "Run anyway". The installer puts the VST3 in `C:\Program Files\Common Files\VST3`, the CLAP in `C:\Program Files\Common Files\CLAP`, and the app in `C:\Program Files\Sgorpi\Wave Rider`.
+**Windows** (`WaveRider-0.3.0-Windows.exe`): SmartScreen warns about an unknown publisher. Click "More info", then "Run anyway". The installer puts the VST3 in `C:\Program Files\Common Files\VST3`, the CLAP in `C:\Program Files\Common Files\CLAP`, and the app in `C:\Program Files\Sgorpi\Wave Rider`.
 
-**Linux** (`WaveRider-0.2.0-Linux.tar.gz`, x86_64): unpack it and copy the plugins:
+**Linux** (`WaveRider-0.3.0-Linux.tar.gz`, x86_64): unpack it and copy the plugins:
 
 ```bash
-tar -xzf WaveRider-0.2.0-Linux.tar.gz
-cd WaveRider-0.2.0-Linux
+tar -xzf WaveRider-0.3.0-Linux.tar.gz
+cd WaveRider-0.3.0-Linux
 mkdir -p ~/.vst3 ~/.clap
 cp -r "Wave Rider.vst3" ~/.vst3/
 cp "Wave Rider.clap" ~/.clap/
