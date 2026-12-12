@@ -167,11 +167,12 @@ namespace
         list and the state migration, with the given metadata. IDs added
         since get their default, and removed IDs go.
 
-        A value keeps its old text if that text loads to the same value and
-        is not longer. Reading a value back and writing the shortest text for
-        it can move it by a float step, because the range mapping is not
-        exact (architecture.md, "Value precision"). Without this, every run
-        of the writer would move some values a little further. */
+        A value keeps its old text if that text loads to the same value, even
+        if a shorter text exists. Reading a value back and writing the
+        shortest text for it can move it by a float step, because the range
+        mapping is not exact (architecture.md, "Value precision"). Without
+        this, every run of the writer would move some values a little
+        further, and the result would depend on the platform's rounding. */
     std::unique_ptr<juce::XmlElement> rewrite (const juce::XmlElement& xml, const presets::Metadata& metadata)
     {
         PluginProcessor plugin; // never processed, so the load applies at once
@@ -197,7 +198,7 @@ namespace
         {
             const auto found = oldTexts.find (p->getStringAttribute ("id"));
 
-            if (found != oldTexts.end() && found->second.length() <= p->getStringAttribute ("v").length())
+            if (found != oldTexts.end())
                 p->setAttribute ("v", found->second);
         }
 
@@ -461,6 +462,31 @@ TEST_CASE ("Rewriting a factory preset changes no value", "[presets][factory]")
             CHECK (after[i]->getStringAttribute ("v") == before[i]->getStringAttribute ("v"));
         }
     }
+}
+
+TEST_CASE ("The factory writer keeps a text that is not the shortest", "[presets][factory]")
+{
+    // The range mapping rounds differently per platform, so the shortest
+    // text for a value does too. A file written on one platform can hold a
+    // longer text than another would write, and must still stay as it is.
+    const PluginProcessor plugin;
+    const auto metadata = meta ("Longer text", factoryAuthor, "");
+    const auto original = plugin.currentPreset.createXml (metadata);
+    const juce::String longerText ("7.4413160");
+    juce::XmlElement* inject = nullptr;
+
+    for (auto* p : valueElements (*original))
+        if (p->getStringAttribute ("id") == "slot2InjectMs")
+            inject = p;
+
+    REQUIRE (inject != nullptr);
+    inject->setAttribute ("v", longerText);
+
+    const auto rewritten = rewrite (*original, metadata);
+
+    for (auto* p : valueElements (*rewritten))
+        if (p->getStringAttribute ("id") == "slot2InjectMs")
+            CHECK (p->getStringAttribute ("v") == longerText);
 }
 
 TEST_CASE ("Every factory preset stays finite and below the ceiling", "[presets][factory][audio]")
