@@ -4,7 +4,7 @@ Planned and deferred work. Nothing here is promised by a date.
 
 ## Next
 
-- **Mac release check** on real hardware: the installer, VST3, AU, CLAP, Standalone and the shared preset folder (development.md, "Mac release check").
+- **Mac release check** on real hardware: the installer, VST3, AU, CLAP, Standalone, the shared preset folder, and the mouse, trackpad and keys on knobs (development.md, "Mac release check"). The mouse and keys on Windows too.
 - **AUv3**: build the macOS job with the Xcode generator, so JUCE embeds the app extension in the Standalone and signs it with the sandbox entitlements (architecture.md, "macOS sandbox (AUv3)"). Then run the AUv3 part of the Mac check.
 - **Signed builds**: Developer ID signing and notarization on macOS, Azure Trusted Signing on Windows. CI already has the steps; they run once the secrets exist (development.md, "Secrets").
 - **Linux packages**: `.deb` and `.rpm` next to the tarball.
