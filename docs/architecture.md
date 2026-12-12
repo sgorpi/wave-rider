@@ -443,7 +443,7 @@ JUCE's range mapping works in floats and is not exact in the last bit, for prese
 
 - **Writing** (`presets::formatValue (parameter, value)`): the shortest text, in the C locale and in fixed notation where that stays short, whose normalised value is within one float step of the parameter's. Files therefore say `2` and `0.25`, not `1.9999999` and `0.2500001`. `std::to_chars` would do the shortest float text, but libc++ only has it from macOS 13.3, and the deployment target is 10.13.
 - **Reading**: digits, a fraction and an exponent only; `nan`, `inf`, hex and trailing text count as not a number. JUCE parses with `strtod` in the C locale, so a host's decimal-comma locale changes nothing.
-- **Rewriting** (the factory writer, `[.writefactory]`): a value keeps its old text if that text loads to the same value and is not longer. Reading a value back and writing the shortest text for it can move it by one float step, so without this every run would move some values a little further. A value with new text (migrated, or a new ID) can move one step once; later runs keep it.
+- **Rewriting** (the factory writer, `[.writefactory]`): a value keeps its old text if that text loads to the same value, even if a shorter text exists: which text is the shortest depends on how the platform's `pow` and `log` round. Reading a value back and writing the shortest text for it can move it by one float step, so without this every run would move some values a little further. A value with new text (migrated, or a new ID) can move one step once; later runs keep it.
 - **Tests** compare loaded values within 1e-6 in normalised terms, as the Randomiser undo test does.
 
 ### Load transition (the dip)
