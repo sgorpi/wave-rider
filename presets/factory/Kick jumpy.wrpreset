@@ -14,7 +14,7 @@
   <p id="lfo1Shape" v="0"/>
   <p id="lfo1Phase" v="135.36"/>
   <p id="lfo1Restart" v="1"/>
-  <p id="lfo2RateHz" v="0.2500001"/>
+  <p id="lfo2RateHz" v="0.2500002"/>
   <p id="lfo2Sync" v="1"/>
   <p id="lfo2Division" v="5"/>
   <p id="lfo2Shape" v="1"/>
